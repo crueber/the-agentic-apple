@@ -59,12 +59,15 @@ public enum Shell {
     /// no controlling terminal either). On timeout the whole group gets SIGTERM,
     /// then SIGKILL. After a normal exit, pipes still held open by a background
     /// grandchild are drained for at most `drainGrace`, never waited on.
+    /// `disclaim` (default on) drops TCC responsibility (see `Responsibility`);
+    /// the updater turns it off so its tools keep acting as this app.
     public static func run(_ executable: String, _ arguments: [String],
                            environment: [String: String]? = nil,
                            input: Data? = nil,
                            currentDirectory: URL? = nil,
                            timeout: TimeInterval = defaultTimeout,
-                           newSession: Bool = false) -> CommandResult {
+                           newSession: Bool = false,
+                           disclaim: Bool = true) -> CommandResult {
         let notLaunched = CommandResult(status: -1, stdout: Data(), stderr: Data(), timedOut: false, launched: false)
         guard let out = Spawn.pipe() else { return notLaunched }
         guard let err = Spawn.pipe() else { Spawn.close(out); return notLaunched }
@@ -78,7 +81,8 @@ public enum Shell {
         do {
             pid = try Spawn.spawn(executable, arguments, environment: environment,
                                   stdin: inPipe?.read, stdout: out.write, stderr: err.write,
-                                  currentDirectory: currentDirectory, newSession: newSession)
+                                  currentDirectory: currentDirectory, newSession: newSession,
+                                  disclaim: disclaim)
         } catch {
             Spawn.close(out); Spawn.close(err)
             if let inPipe { Spawn.close(inPipe) }
@@ -179,10 +183,54 @@ public enum Shell {
     }
 }
 
+/// macOS TCC "responsibility": by default every process this app spawns — and
+/// everything *those* spawn, for as long as they live — is attributed to The
+/// Agentic Apple. `opencode api` auto-starts OpenCode's long-lived background
+/// service, so every tool an OpenCode session later ran (`rg`, `git`, `cargo`,
+/// `sh`…) made macOS show "The Agentic Apple would like to access data from
+/// other apps" (and other privacy prompts). Each child therefore disclaims
+/// responsibility (as Terminal and IDEs do): it and its descendants answer
+/// for themselves. Private libquarantine API, looked up at run time; when it
+/// is missing the spawn proceeds unchanged.
+public enum Responsibility {
+    typealias SetDisclaim = @convention(c) (UnsafeMutablePointer<posix_spawnattr_t?>, Int32) -> Int32
+    typealias GetResponsible = @convention(c) (pid_t, UnsafeMutablePointer<Int32>, UnsafeMutablePointer<UInt64>,
+                                               UnsafeMutablePointer<Int>, UnsafeMutablePointer<CChar>) -> Int32
+
+    private static func symbol(_ name: String) -> UnsafeMutableRawPointer? {
+        dlsym(UnsafeMutableRawPointer(bitPattern: -2), name)   // RTLD_DEFAULT
+    }
+
+    private static let setDisclaim: SetDisclaim? =
+        symbol("responsibility_spawnattrs_setdisclaim").map { unsafeBitCast($0, to: SetDisclaim.self) }
+    private static let getResponsible: GetResponsible? =
+        symbol("responsibility_get_responsible_for_pid").map { unsafeBitCast($0, to: GetResponsible.self) }
+
+    /// True when spawned children can disclaim responsibility on this system.
+    public static var canDisclaim: Bool { setDisclaim != nil }
+
+    /// Mark `attr` so the child is its own responsible process.
+    static func disclaim(_ attr: UnsafeMutablePointer<posix_spawnattr_t?>) {
+        _ = setDisclaim?(attr, 1)
+    }
+
+    /// The executable path macOS holds responsible for `pid` (nil if unknown).
+    /// Used by the self-tests to confirm children no longer point back here.
+    public static func responsiblePath(for pid: pid_t) -> String? {
+        guard let getResponsible else { return nil }
+        var rpid: Int32 = 0, unique: UInt64 = 0, length = Int(PATH_MAX) * 2
+        var buffer = [CChar](repeating: 0, count: length)
+        guard getResponsible(pid, &rpid, &unique, &length, &buffer) == 0 else { return nil }
+        let path = String(cString: buffer)
+        return path.isEmpty ? nil : path
+    }
+}
+
 /// `posix_spawn` with the pieces `Foundation.Process` cannot do: a new
-/// process group or session, signal defaults, and no inherited descriptors
+/// process group or session, signal defaults, no inherited descriptors
 /// beyond stdio (collectors spawn concurrently; a sibling holding another
-/// child's pipe would keep it from reaching EOF).
+/// child's pipe would keep it from reaching EOF), and no inherited TCC
+/// responsibility (see `Responsibility`).
 enum Spawn {
     struct Failure: Error { let code: Int32 }
 
@@ -210,7 +258,8 @@ enum Spawn {
     /// process group (`newSession`: a new session without a controlling terminal).
     static func spawn(_ executable: String, _ arguments: [String], environment: [String: String]?,
                       stdin: Int32?, stdout: Int32, stderr: Int32,
-                      currentDirectory: URL? = nil, newSession: Bool = false) throws -> pid_t {
+                      currentDirectory: URL? = nil, newSession: Bool = false,
+                      disclaim: Bool = true) throws -> pid_t {
         var attr: posix_spawnattr_t?
         var actions: posix_spawn_file_actions_t?
         posix_spawnattr_init(&attr)
@@ -227,6 +276,7 @@ enum Spawn {
             posix_spawnattr_setpgroup(&attr, 0)
         }
         posix_spawnattr_setflags(&attr, Int16(flags))
+        if disclaim { Responsibility.disclaim(&attr) }
         var all = sigset_t(), none = sigset_t()
         sigfillset(&all); sigemptyset(&none)
         posix_spawnattr_setsigdefault(&attr, &all)

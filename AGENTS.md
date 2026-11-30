@@ -113,7 +113,7 @@ bar shows only `Meters.barDollarsText` (credits left, else monthly spend).
 | Provider | Source |
 | --- | --- |
 | OpenRouter | Management key first: `OPENROUTER_MANAGEMENT_KEY` → Keychain `com.crueber.agentic-apple.openrouter-management-key` / `default` via `/usr/bin/security … -w` (once per process); then `GET /api/v1/keys?offset=N` (≤ 10 pages of 100) and `/api/v1/credits`, no fallback on failure; at most monthly `GET /api/v1/analytics/meta` + `POST /api/v1/analytics/query` for the two-month baseline. Otherwise `OPENROUTER_API_KEY` → `authFile` / `OPENROUTER_AUTH_FILE` → `$XDG_DATA_HOME` or `~/.local/share/opencode/auth.json` → `opencode auth export [openrouter]`; then `GET /api/v1/key`, `/api/v1/credits` |
-| OpenCode | `opencode api GET /api/experimental/usage/limits`, retry `opencode api --standalone GET …`; activity from `opencode.db` via `/usr/bin/sqlite3 -readonly -json` |
+| OpenCode | `opencode api --standalone GET /api/experimental/usage/limits` (private server, nothing left running); only if that fails and `opencode service status` prints a URL, `opencode api GET …` against the already-running service (plain `api` would auto-start it — never do that); activity from `opencode.db` via `/usr/bin/sqlite3 -readonly -json` |
 | Grok | last `billing: fetched credits config` line of `~/.grok/logs/unified.jsonl`; `sessions/*/*/usage.json`; Grok Bot `*.blob` under `~/Library/Application Support/Grok Bot/sand-client-persistence`, then `~/.config/Grok Bot/…` (Grok Bot alone is enough: no CLI snapshot → Bot meter only, tier from `grokPlanLabel`) |
 | Codex | `codex -s read-only -a on-request app-server`: `initialize` → `initialized` → `account/rateLimits/read` (`rateLimitsByLimitId`, else legacy `rateLimits`), `account/read` only for the plan |
 | Claude | Keychain `Claude Code-credentials` via `/usr/bin/security … -w`, and `~/.claude/.credentials.json` (later `expiresAt` wins); `GET https://api.anthropic.com/api/oauth/usage` with `anthropic-beta: oauth-2025-04-20`; activity from `~/.claude/projects/**/*.jsonl` |
@@ -207,7 +207,12 @@ Codex windows: general buckets map to `session` / `weekly` / `review` /
 13. **Processes never outlive their timeout.** `Shell.run` and the Codex RPC
     client spawn children in their own process group and signal the group;
     output draining after exit is bounded, so a grandchild holding a pipe
-    cannot stall a refresh. The one exception is the update relaunch helper,
+    cannot stall a refresh. `Spawn.spawn` also disclaims TCC responsibility
+    (`Responsibility`, `responsibility_spawnattrs_setdisclaim`): without it a
+    daemon a child leaves behind (OpenCode's background service, started by
+    `opencode api`) stays attributed to this app, and every privacy prompt its
+    work raises names The Agentic Apple. The updater's tools pass `disclaim: false`.
+    Never spawn outside `Spawn`. The one exception is the update relaunch helper,
     which must outlive the app it replaces — and it is only a fallback: the
     updater relaunches through `NSWorkspace.openApplication`
     (`createsNewApplicationInstance`, the old PID in

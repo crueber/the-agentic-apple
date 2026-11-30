@@ -96,7 +96,7 @@ public struct UpdateInstaller: Sendable {
         guard Darwin.mkdir(mount.path, 0o700) == 0 else { throw UpdateError.install("Could not create a mount point") }
         let attach = Shell.run(Self.hdiutil, ["attach", "-readonly", "-nobrowse", "-noautoopen",
                                               "-mountpoint", mount.path, dmg.path],
-                               environment: Self.toolEnvironment, timeout: config.toolTimeout)
+                               environment: Self.toolEnvironment, timeout: config.toolTimeout, disclaim: false)
         guard attach.ok else {
             Self.detach(mount, timeout: config.toolTimeout)   // in case it mounted before timing out
             throw UpdateError.badImage("The disk image could not be opened")
@@ -117,7 +117,7 @@ public struct UpdateInstaller: Sendable {
 
         // 5. Code signature intact.
         guard Shell.run(Self.codesign, ["--verify", "--deep", "--strict", mountedApp.path],
-                        environment: Self.toolEnvironment, timeout: config.toolTimeout).ok else {
+                        environment: Self.toolEnvironment, timeout: config.toolTimeout, disclaim: false).ok else {
             throw UpdateError.badBundle("The app in the update failed its code-signature check")
         }
 
@@ -126,7 +126,7 @@ public struct UpdateInstaller: Sendable {
         guard !fm.fileExists(atPath: staged.path) else { throw UpdateError.install("A staging folder already exists") }
         do {
             guard Shell.run(Self.ditto, ["--noqtn", mountedApp.path, staged.path],
-                            environment: Self.toolEnvironment, timeout: max(config.toolTimeout, 300)).ok else {
+                            environment: Self.toolEnvironment, timeout: max(config.toolTimeout, 300), disclaim: false).ok else {
                 throw UpdateError.install("Could not copy the update next to the installed app")
             }
             try Self.removeQuarantine(staged)
@@ -135,7 +135,7 @@ public struct UpdateInstaller: Sendable {
             let stagedExecutable = try checkBundle(staged, expected: expected, current: current)
             guard stagedExecutable == executable else { throw UpdateError.badBundle("The staged copy differs from the image") }
             guard Shell.run(Self.codesign, ["--verify", "--deep", "--strict", staged.path],
-                            environment: Self.toolEnvironment, timeout: config.toolTimeout).ok else {
+                            environment: Self.toolEnvironment, timeout: config.toolTimeout, disclaim: false).ok else {
                 throw UpdateError.badBundle("The staged copy failed its code-signature check")
             }
 
@@ -144,7 +144,7 @@ public struct UpdateInstaller: Sendable {
             guard Self.isRegularFile(binary) else { throw UpdateError.badBundle("The update has no executable") }
             var env = Self.toolEnvironment
             env["HOME"] = FileManager.default.homeDirectoryForCurrentUser.path
-            let run = Shell.run(binary.path, ["--version"], environment: env, timeout: 20)
+            let run = Shell.run(binary.path, ["--version"], environment: env, timeout: 20, disclaim: false)
             let firstLine = run.stdoutText.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
             let reported = firstLine.split(separator: " ").last.map(String.init) ?? ""
             guard run.ok, reported == expected.text else {
@@ -342,8 +342,8 @@ public struct UpdateInstaller: Sendable {
 
     static func detach(_ mount: URL, timeout: TimeInterval) {
         guard isMounted(mount) else { return }
-        if !Shell.run(hdiutil, ["detach", mount.path], environment: toolEnvironment, timeout: timeout).ok {
-            _ = Shell.run(hdiutil, ["detach", "-force", mount.path], environment: toolEnvironment, timeout: timeout)
+        if !Shell.run(hdiutil, ["detach", mount.path], environment: toolEnvironment, timeout: timeout, disclaim: false).ok {
+            _ = Shell.run(hdiutil, ["detach", "-force", mount.path], environment: toolEnvironment, timeout: timeout, disclaim: false)
         }
     }
 

@@ -12,13 +12,20 @@ enum OpenCodeTests {
     }
 
     /// A fake `opencode` that prints a fixture for `api …` and logs its argv.
-    static func fake(_ home: URL, fixture: String, standaloneOnly: Bool = false) -> (bin: String, log: URL) {
+    /// `standaloneFails`: `api --standalone` prints nothing usable (only the
+    /// shared service answers). `serviceRunning`: what `service status` reports.
+    static func fake(_ home: URL, fixture: String, standaloneFails: Bool = false,
+                     serviceRunning: Bool = true) -> (bin: String, log: URL) {
         let log = home.appendingPathComponent("args.log")
         let file = Fixtures.url("opencode/" + fixture).path
-        let gate = standaloneOnly ? #"[ "$2" = "--standalone" ] || { echo 'service not running'; exit 0; }"# : ":"
+        let gate = standaloneFails ? #"[ "$2" = "--standalone" ] && { echo 'no private server'; exit 1; }"# : ":"
+        let status = serviceRunning ? "echo http://127.0.0.1:49999; exit 0" : "echo 'Not running'; exit 1"
         let bin = Fixtures.fakeBinary(in: home, name: "opencode", script: """
             echo "$@" >> '\(log.path)'
             echo "HOME=$HOME" >> '\(log.path)'
+            if [ "$1" = "service" ] && [ "$2" = "status" ]; then
+              \(status)
+            fi
             if [ "$1" = "api" ]; then
               \(gate)
               cat '\(file)'
@@ -27,6 +34,11 @@ enum OpenCodeTests {
             exit 1
             """)
         return (bin, log)
+    }
+
+    static func calls(_ log: URL) -> [String] {
+        ((try? String(contentsOf: log, encoding: .utf8)) ?? "")
+            .split(separator: "\n").map(String.init).filter { !$0.hasPrefix("HOME=") }
     }
 
     /// Build a synthetic SQLite store from a .sql fixture, anchored at local midnight of `now`.
@@ -69,23 +81,34 @@ enum OpenCodeTests {
             t.equal(p.budgets.first?.spend, 2.5)
             t.equal(p.budgets.first?.limit, 10)
             let args = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
-            t.check(args.hasPrefix("api GET /api/experimental/usage/limits\n"), "first call, no retry: \(args)")
-            t.check(!args.contains("--standalone"), "no retry when the service answers")
+            t.equal(calls(log), ["api --standalone GET /api/experimental/usage/limits"],
+                    "a private server only: never touches (or starts) the background service")
             t.check(args.contains("HOME=\(home.path)"), "child HOME is context.home")
         }
 
-        // Background service down: retry once with --standalone, found on the search PATH.
+        // Standalone fails, background service already up: fall back to it
+        // (found on the search PATH).
         do {
-            let home = Fixtures.tempHome("oc-standalone")
-            let (bin, log) = fake(home, fixture: "limits.json", standaloneOnly: true)
+            let home = Fixtures.tempHome("oc-service")
+            let (bin, log) = fake(home, fixture: "limits.json", standaloneFails: true)
             let dir = (bin as NSString).deletingLastPathComponent
             let p = await c.collect(context(home: home, searchPath: [dir, "/usr/bin", "/bin"]))
-            t.equal(p.available, true, "standalone retry answers")
+            t.equal(p.available, true, "running service answers")
             t.equal(p.limits.count, 3)
-            let calls = ((try? String(contentsOf: log, encoding: .utf8)) ?? "")
-                .split(separator: "\n").filter { !$0.hasPrefix("HOME=") }
-            t.equal(calls, ["api GET /api/experimental/usage/limits",
-                            "api --standalone GET /api/experimental/usage/limits"])
+            t.equal(calls(log), ["api --standalone GET /api/experimental/usage/limits",
+                                 "service status",
+                                 "api GET /api/experimental/usage/limits"])
+        }
+
+        // Standalone fails, service not running: never start it.
+        do {
+            let home = Fixtures.tempHome("oc-noservice")
+            let (bin, log) = fake(home, fixture: "limits.json", standaloneFails: true, serviceRunning: false)
+            let p = await c.collect(context(home: home, opencode: bin))
+            t.equal(p.available, false)
+            t.equal(p.error, "opencode did not answer")
+            t.equal(calls(log), ["api --standalone GET /api/experimental/usage/limits", "service status"],
+                    "plain `api` (which would auto-start the service) is never run")
         }
 
         // Signed out: data null.

@@ -116,7 +116,7 @@ a manual check only reports the new version.
 | Agent | Read | Never read |
 | --- | --- | --- |
 | OpenRouter | a management key from `OPENROUTER_MANAGEMENT_KEY`, else the app's own Keychain item `com.crueber.agentic-apple.openrouter-management-key` (via `/usr/bin/security`); without one, `OPENROUTER_API_KEY`; the configured auth file or `OPENROUTER_AUTH_FILE`; OpenCode's `auth.json`; the output of `opencode auth export` | the full key label (only a key's `name`, or four trailing characters, are shown) |
-| OpenCode | the local API through `opencode api GET /api/experimental/usage/limits`; `opencode.db` through `/usr/bin/sqlite3 -readonly`, selecting only message counts and token sums | message text |
+| OpenCode | the local API through `opencode api --standalone GET /api/experimental/usage/limits` (or an already-running OpenCode service); `opencode.db` through `/usr/bin/sqlite3 -readonly`, selecting only message counts and token sums | message text |
 | Grok | `~/.grok/logs/unified.jsonl` (the billing snapshot line); `~/.grok/sessions/**/usage.json` (numeric ledgers); Grok Bot's small cached `*.blob` JSON (≤ 64 KB) | `~/.grok/auth.json`, prompts, responses, Grok Bot's session or cookies |
 | Codex | `~/.codex/auth.json`, parsed only for `auth_mode` and whether an API key field is non-empty; `cli_auth_credentials_store` in `~/.codex/config.toml`; the app-server's rate-limit answer | any token value |
 | Claude | the Keychain item `Claude Code-credentials` (via `/usr/bin/security`) or `~/.claude/.credentials.json`; the tier in `~/.claude.json`; today's transcripts under `~/.claude/projects/**/*.jsonl` | — (transcripts are parsed in memory; only counts and id hashes are kept) |
@@ -230,7 +230,7 @@ nothing about you or your agents.
 | `/usr/bin/security` | `-i`, with `delete-generic-password …` and `add-generic-password -U … -w <key>` on stdin | when you click **Save** |
 | `/usr/bin/security` | `delete-generic-password -s … -a default` | when you click **Remove** |
 | `/usr/bin/sqlite3` | `-readonly -json -cmd ".timeout 2000" <opencode.db> <fixed query>` | each refresh, when OpenCode's store exists |
-| `opencode` | `api GET /api/experimental/usage/limits`, then `api --standalone GET …`; `auth export openrouter`, `auth export` | each refresh |
+| `opencode` | `api --standalone GET /api/experimental/usage/limits`; only if that fails, `service status` and, when the background service is already running, `api GET …`; `auth export openrouter`, `auth export` | each refresh |
 | `codex` | `-s read-only -a on-request app-server` | each refresh, when Codex is signed in to a plan; shut down after it answers |
 | `mise` | `which codex` with `MISE_OFFLINE=1` | when no real `codex` is on the search path |
 | `/usr/bin/hdiutil` | `attach -readonly -nobrowse -noautoopen` and `detach` of the downloaded disk image, only after its signature has verified | during an update |
@@ -245,7 +245,15 @@ interpolated into a command (the only shells involved are the fixed `PATH`
 probe and the fixed relaunch helper above). Each, except the relaunch helper that must outlive the app, has a
 timeout (killed after it), stdin closed or fed a fixed payload, and output
 capped (8 MB stdout, 256 KB stderr); children run in their own process group,
-which is killed as a whole on timeout. The login-shell probe imports only `PATH`
+which is killed as a whole on timeout. Collector children also *disclaim macOS
+privacy (TCC) responsibility*: each, and anything it starts, answers for itself.
+Otherwise a long-lived process a tool starts on first use (plain `opencode api`
+auto-starts OpenCode's background service; the app therefore uses
+`--standalone` and never starts that service) would make macOS attribute all of
+that tool's later work to The Agentic Apple and show privacy prompts such as
+"would like to access data from other apps" in its name. The updater's own
+tools (`hdiutil`, `codesign`, `ditto`, the relaunch helper) keep the app's
+identity. The app itself only reads the paths listed above. The login-shell probe imports only `PATH`
 and the variables listed in the README (`OPENROUTER_API_KEY`,
 `OPENROUTER_MANAGEMENT_KEY`, `CODEX_HOME`,
 `CLAUDE_CONFIG_DIR`, …); their values are never logged. It runs your shell's

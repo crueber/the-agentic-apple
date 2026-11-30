@@ -239,13 +239,16 @@ The numbers come from the local OpenCode service — no second login, no key to
 paste:
 
 ```bash
-opencode api GET /api/experimental/usage/limits
+opencode api --standalone GET /api/experimental/usage/limits
 ```
 
 That endpoint reports the Go allowance and Console budgets of the workspace
-your installed OpenCode is signed in to. If it does not answer, the app retries
-once with `opencode api --standalone GET …`, which starts a private server for
-that request and reads the same credentials.
+your installed OpenCode is signed in to. `--standalone` starts a private
+server for that one request, with the same credentials, and nothing is left
+running afterwards. The app never starts OpenCode's shared background service
+(plain `opencode api` would); only if the standalone request fails and that
+service is already running (`opencode service status`) does it ask the service
+instead.
 
 The panel shows the 5-hour session, weekly and monthly windows, up to six
 Console budgets, and today's prompts and tokens. Activity is read from
@@ -415,7 +418,7 @@ collector normalises them into the same shape:
 | Agent | Source |
 | --- | --- |
 | OpenRouter | A management key (`OPENROUTER_MANAGEMENT_KEY`, else the Keychain item via `security`) → `/api/v1/keys` and `/api/v1/credits`; otherwise `OPENROUTER_API_KEY`, an auth file, OpenCode's `auth.json`, or `opencode auth export`; then `/api/v1/key` and `/api/v1/credits` |
-| OpenCode | `opencode api GET /api/experimental/usage/limits` (retries `--standalone`); activity from `opencode.db` via `sqlite3 -readonly` |
+| OpenCode | `opencode api --standalone GET /api/experimental/usage/limits` (falls back to an already-running service); activity from `opencode.db` via `sqlite3 -readonly` |
 | Grok | `~/.grok/logs/unified.jsonl`, `~/.grok/sessions/**/usage.json`, and the Grok Bot app cache |
 | Codex | `codex -s read-only -a on-request app-server` → `account/rateLimits/read` |
 | Claude | Keychain or `~/.claude/.credentials.json`, then `api.anthropic.com/api/oauth/usage`; activity from `~/.claude/projects` |
@@ -888,7 +891,7 @@ files, or set the matching path in **Settings → Advanced** and refresh.
 | Agent | Check |
 | --- | --- |
 | OpenRouter | `OPENROUTER_API_KEY` exported by your login shell, `opencode auth export` contains an `openrouter` credential, set **OpenCode auth file**, or save a management key in **Settings → Advanced** |
-| OpenCode | `opencode auth list`; `opencode api GET /api/experimental/usage/limits` answers with a `go` block |
+| OpenCode | `opencode auth list`; `opencode api --standalone GET /api/experimental/usage/limits` answers with a `go` block |
 | Grok | `~/.grok/logs/unified.jsonl` exists; run `grok` once and open `/usage` |
 | Codex | `codex login`; an API-key sign-in intentionally has no plan limits; set **codex** in Settings if it lives somewhere unusual |
 | Claude | `claude auth login`; allow `security` at the Keychain prompt |
@@ -912,8 +915,9 @@ click **Remove**, then paste the key and **Save** once.
 expired. Open the Grok Bot desktop app to refresh it.
 
 **OpenCode did not answer.** The endpoint is experimental. Confirm the CLI
-works with `opencode api GET /api/experimental/usage/limits`; the app also
-retries once with `--standalone`.
+works with `opencode api --standalone GET /api/experimental/usage/limits`; the
+app falls back to `opencode api GET …` only when OpenCode's background service
+is already running.
 
 **OpenRouter is missing.** Without a key, OpenRouter is simply left out — no
 error, `available: false` in `--json`. Export `OPENROUTER_API_KEY` from your

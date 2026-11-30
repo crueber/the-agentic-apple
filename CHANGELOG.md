@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.3 — 2026-11-30
+
+- **No more "The Agentic Apple would like to access data from other apps".**
+  The OpenCode collector's `opencode api` call auto-started OpenCode's
+  long-lived background service as a child of this app, so macOS held The
+  Agentic Apple responsible for everything OpenCode later ran (`rg`, `git`,
+  `cargo`, shell commands) and raised its privacy prompts in this app's name.
+  OpenCode is now read with `opencode api --standalone` (a private server that
+  exits with the request) and the shared service is used only when it is
+  already running, never started. As a backstop, every process the collectors
+  start now disclaims macOS privacy responsibility, so nothing they leave
+  behind is attributed to this app. If an OpenCode service started by an
+  earlier version is still running, restart it once
+  (`opencode service restart`) to drop the old attribution.
+
 ## 1.2.2 — 2026-11-28
 
 - **No empty `0%` Grok placeholder.** When only Grok Bot is present (without a

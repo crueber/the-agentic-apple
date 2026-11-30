@@ -2,9 +2,13 @@ import Foundation
 
 /// OpenCode collector, ported from the reference `collectOpencode`.
 ///
-/// Limits come from the local OpenCode service:
-/// `opencode api GET /api/experimental/usage/limits` (retried once with
-/// `--standalone`). Today's activity is read from OpenCode's own SQLite store
+/// Limits come from `opencode api --standalone GET /api/experimental/usage/limits`:
+/// a private server for that one request, gone when it returns. Plain
+/// `opencode api` auto-starts OpenCode's long-lived background service when it
+/// is not running, and a daemon this app leaves behind gets attributed to it by
+/// macOS (privacy prompts for everything OpenCode later runs would name The
+/// Agentic Apple). So the shared service is only used as a fallback, and only
+/// when `opencode service status` says it is already up. Today's activity is read from OpenCode's own SQLite store
 /// (`~/.local/share/opencode/opencode.db`) with `/usr/bin/sqlite3 -readonly`;
 /// only counts and token sums are selected, never message text.
 public struct OpenCodeCollector: ProviderCollector {
@@ -95,9 +99,9 @@ public struct OpenCodeCollector: ProviderCollector {
 
     static func fetch(command: String, context: CollectorContext) -> Answer {
         let env = context.childEnvironment
-        var doc = Shell.runJSON(command, ["api", "GET", usagePath], environment: env)
-        if doc == nil || doc?["data"] == nil {
-            doc = Shell.runJSON(command, ["api", "--standalone", "GET", usagePath], environment: env)
+        var doc = Shell.runJSON(command, ["api", "--standalone", "GET", usagePath], environment: env)
+        if doc == nil || doc?["data"] == nil, serviceRunning(command: command, environment: env) {
+            doc = Shell.runJSON(command, ["api", "GET", usagePath], environment: env)
         }
         guard let doc else { return .error("opencode did not answer") }
         if let data = doc["data"] {
@@ -106,6 +110,13 @@ public struct OpenCodeCollector: ProviderCollector {
             return .error("opencode returned no usage data")
         }
         return .data(doc)
+    }
+
+    /// True when OpenCode's background service is already running
+    /// (`opencode service status` prints its URL). Never starts it.
+    static func serviceRunning(command: String, environment: [String: String]) -> Bool {
+        let r = Shell.run(command, ["service", "status"], environment: environment, timeout: 5)
+        return r.ok && r.stdoutText.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("http")
     }
 
     // MARK: - Today's activity (local store)

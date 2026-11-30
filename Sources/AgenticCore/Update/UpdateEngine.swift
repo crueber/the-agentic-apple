@@ -98,6 +98,6 @@ public enum UpdateRelaunch {
         let env = ["PATH": "/usr/bin:/bin", "HOME": FileManager.default.homeDirectoryForCurrentUser.path]
         return (try? Spawn.spawn("/bin/sh", arguments(pid: pid, appPath: appPath, fixture: fixture, opener: opener),
                                  environment: env, stdin: null, stdout: null, stderr: null,
-                                 newSession: true)) != nil
+                                 newSession: true, disclaim: false)) != nil
     }
 }

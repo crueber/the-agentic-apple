@@ -12,6 +12,7 @@ enum ShellTests {
         capture(t)
         grandchildHoldingStdout(t)
         timeoutKillsGroup(t)
+        disclaimsResponsibility(t)
         loginSnapshot(t)
         resolveEnvironment(t)
         await blocking(t)
@@ -33,6 +34,32 @@ enum ShellTests {
         let end = Date().addingTimeInterval(seconds)
         while alive(pid), Date() < end { usleep(20_000) }
         return !alive(pid)
+    }
+
+    // MARK: TCC responsibility
+
+    /// A child's background job (like the OpenCode service `opencode api`
+    /// starts) must not name this process as responsible, or macOS privacy
+    /// prompts for its work would show The Agentic Apple.
+    static func disclaimsResponsibility(_ t: TestRun) {
+        t.check(Responsibility.canDisclaim, "responsibility disclaim available")
+        let me = Responsibility.responsiblePath(for: getpid())
+        t.check(me != nil, "own responsible process readable")
+        func backgroundJob(disclaim: Bool) -> pid_t {
+            let r = Shell.run("/bin/sh", ["-c", "/bin/sleep 5 >/dev/null 2>&1 & echo $!"], timeout: 5,
+                              disclaim: disclaim)
+            return pid_t(r.stdoutText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+        }
+        let bg = backgroundJob(disclaim: true)
+        defer { if bg > 0 { kill(bg, SIGKILL) } }
+        t.check(bg > 0 && alive(bg), "background job running")
+        let theirs = Responsibility.responsiblePath(for: bg)
+        t.check(theirs != nil && theirs != me, "background job is not attributed to us (\(theirs ?? "nil"))")
+
+        // The updater opts out: its tools keep acting as this app.
+        let kept = backgroundJob(disclaim: false)
+        defer { if kept > 0 { kill(kept, SIGKILL) } }
+        t.check(kept > 0 && Responsibility.responsiblePath(for: kept) == me, "disclaim: false keeps attribution")
     }
 
     // MARK: capture
