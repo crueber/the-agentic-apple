@@ -396,7 +396,8 @@ Antigravity Desktop App (2.0) and Antigravity IDE:
    (`~/.gemini/antigravity-cli`, `~/.gemini/antigravity`, `Antigravity.app`, or
    `antigravity` / `agy` on `PATH`) and no local server is running, the app
    reads the macOS Keychain item `gemini` / `antigravity` (through
-   `/usr/bin/security … -w`) or `oauth_creds.json` under the Antigravity home
+   `/usr/bin/security … -w`), the CLI's `antigravity-oauth-token` file or
+   `oauth_creds.json` under the Antigravity home
    (`antigravityHome` setting or `ANTIGRAVITY_HOME`), and queries
    `https://daily-cloudcode-pa.googleapis.com` (`v1internal:loadCodeAssist`,
    `v1internal:retrieveUserQuotaSummary`, `v1internal:fetchAvailableModels`,
@@ -422,7 +423,7 @@ collector normalises them into the same shape:
 | Grok | `~/.grok/logs/unified.jsonl`, `~/.grok/sessions/**/usage.json`, and the Grok Bot app cache |
 | Codex | `codex -s read-only -a on-request app-server` → `account/rateLimits/read` |
 | Claude | Keychain or `~/.claude/.credentials.json`, then `api.anthropic.com/api/oauth/usage`; activity from `~/.claude/projects` |
-| Antigravity | Running local `language_server_macos*` Connect-RPC on `127.0.0.1` (`GetUserStatus` / `RetrieveUserQuotaSummary`), else read-only Keychain `gemini` / `antigravity` or `oauth_creds.json` → `daily-cloudcode-pa.googleapis.com` |
+| Antigravity | Running local `language_server_macos*` Connect-RPC on `127.0.0.1` (`GetUserStatus` / `RetrieveUserQuotaSummary`), else read-only Keychain `gemini` / `antigravity`, `antigravity-oauth-token` or `oauth_creds.json` → `daily-cloudcode-pa.googleapis.com` |
 
 Schedule and caching:
 
@@ -820,8 +821,8 @@ after `-w`, so `security` asks for it instead of taking it on the command line).
 - **Local reads:** the app's own OpenRouter management key Keychain item (when
   saved); Claude Code's Keychain item and credential file, profile and
   transcripts; Antigravity's running local language server (or, when not running
-  and installed, its `gemini` / `antigravity` Keychain item or
-  `oauth_creds.json`); Codex's `auth.json` (mode and key presence only) and
+  and installed, its `gemini` / `antigravity` Keychain item,
+  `antigravity-oauth-token` or `oauth_creds.json`); Codex's `auth.json` (mode and key presence only) and
   `config.toml`; `~/.grok` logs and session ledgers (never `auth.json`); the
   Grok Bot app cache; OpenCode's `auth.json`, `opencode.db` (counts only) and
   local API.
@@ -895,7 +896,7 @@ files, or set the matching path in **Settings → Advanced** and refresh.
 | Grok | `~/.grok/logs/unified.jsonl` exists; run `grok` once and open `/usage` |
 | Codex | `codex login`; an API-key sign-in intentionally has no plan limits; set **codex** in Settings if it lives somewhere unusual |
 | Claude | `claude auth login`; allow `security` at the Keychain prompt |
-| Antigravity | Open Antigravity (or start `antigravity`); for background OAuth fallback while closed, allow `security` on the `gemini` / `antigravity` Keychain item or set **Antigravity home** in Settings |
+| Antigravity | Open Antigravity (or start `antigravity`); the CLI keeps `~/.gemini/antigravity-cli/antigravity-oauth-token` fresh while it runs, and after it exits the numbers turn *Limits paused* (stale) within about an hour. For the fallback while closed, allow `security` on the `gemini` / `antigravity` Keychain item or set **Antigravity home** in Settings |
 
 **Claude says "Sign-in expired".** Run `claude auth login` (or start Claude
 Code) and refresh. **"Limits paused"** only needs Claude Code to start once.

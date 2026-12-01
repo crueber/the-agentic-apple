@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.4 — 2026-12-01
+
+- **Antigravity limits while the CLI is in use.** Antigravity CLI 1.5.x no
+  longer runs a separate `language_server_macos` process, and its built-in
+  server needs a token this app cannot read, so Antigravity showed
+  *Antigravity language server is not running* even mid-session. The
+  read-only fallback now also reads the CLI's own sign-in file,
+  `~/.gemini/antigravity-cli/antigravity-oauth-token`, alongside the Keychain
+  item and `oauth_creds.json` (the later expiry wins). Session (5-hour) and
+  Weekly (7-day) limits show while `agy` runs and for up to an hour after; the
+  token is never refreshed, so after that the last numbers stay, marked
+  *Limits paused*, until the CLI runs again.
+
 ## 1.2.3 — 2026-11-30
 
 - **No more "The Agentic Apple would like to access data from other apps".**

@@ -131,7 +131,8 @@ public struct AntigravityServerProcess: Sendable, Equatable {
 /// 2. Read-only OAuth fallback when no local language server answers and
 ///    Antigravity is installed on this Mac: reads the Keychain item
 ///    `gemini` / `antigravity` via `/usr/bin/security … -w` or local
-///    `oauth_creds.json` under `~/.gemini/antigravity*` (or `ANTIGRAVITY_HOME`),
+///    the CLI's `antigravity-oauth-token` or `oauth_creds.json` under
+///    `~/.gemini/antigravity*` (or `ANTIGRAVITY_HOME`),
 ///    and queries `https://daily-cloudcode-pa.googleapis.com`
 ///    (`v1internal:loadCodeAssist`, `v1internal:retrieveUserQuotaSummary`,
 ///    `v1internal:fetchAvailableModels`, `v1internal:retrieveUserQuota`).
@@ -506,16 +507,25 @@ public struct AntigravityCollector: ProviderCollector {
         return false
     }
 
-    /// Keychain first (only when Antigravity is installed), then local `oauth_creds.json` files.
+    /// Credential files looked for in each Antigravity home: the CLI's own
+    /// token file (`{"token":{access_token, refresh_token, expiry}}`, written
+    /// by `antigravity` / `agy` when it has no Keychain item) and the older
+    /// `oauth_creds.json`.
+    public static let credentialFileNames = ["antigravity-oauth-token", "oauth_creds.json"]
+
+    /// Keychain first (only when Antigravity is installed), then local credential files
+    /// (`credentialFileNames`); the later expiry wins.
     /// `keychain` is injectable so tests never touch the real Keychain.
     public static func defaultCredentialReader(keychain: @escaping @Sendable () -> Data? = readKeychain) -> CredentialReader {
         return { context in
             guard isInstalled(context) else { return nil }
             var best = AntigravityCredentials.parse(keychain(), source: "keychain")
             for dir in homeDirectories(context) {
-                let file = dir.appendingPathComponent("oauth_creds.json")
-                let fromFile = AntigravityCredentials.parse(boundedData(file, max: 256 * 1024), source: "credentials-file")
-                best = AntigravityCredentials.newest(best, fromFile)
+                for name in credentialFileNames {
+                    let file = dir.appendingPathComponent(name)
+                    let fromFile = AntigravityCredentials.parse(boundedData(file, max: 256 * 1024), source: "credentials-file")
+                    best = AntigravityCredentials.newest(best, fromFile)
+                }
             }
             return best
         }

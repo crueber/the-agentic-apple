@@ -120,7 +120,7 @@ a manual check only reports the new version.
 | Grok | `~/.grok/logs/unified.jsonl` (the billing snapshot line); `~/.grok/sessions/**/usage.json` (numeric ledgers); Grok Bot's small cached `*.blob` JSON (≤ 64 KB) | `~/.grok/auth.json`, prompts, responses, Grok Bot's session or cookies |
 | Codex | `~/.codex/auth.json`, parsed only for `auth_mode` and whether an API key field is non-empty; `cli_auth_credentials_store` in `~/.codex/config.toml`; the app-server's rate-limit answer | any token value |
 | Claude | the Keychain item `Claude Code-credentials` (via `/usr/bin/security`) or `~/.claude/.credentials.json`; the tier in `~/.claude.json`; today's transcripts under `~/.claude/projects/**/*.jsonl` | — (transcripts are parsed in memory; only counts and id hashes are kept) |
-| Antigravity | running Antigravity `language_server_macos*` loopback Connect-RPC (`127.0.0.1`, `GetUserStatus` / `RetrieveUserQuotaSummary` / `GetCommandModelConfigs`); when not running and Antigravity is installed, the Keychain item `gemini` / `antigravity` (via `/usr/bin/security`) or `oauth_creds.json` under `~/.gemini/antigravity*` | conversation files, prompts, responses, refresh token values |
+| Antigravity | running Antigravity `language_server_macos*` loopback Connect-RPC (`127.0.0.1`, `GetUserStatus` / `RetrieveUserQuotaSummary` / `GetCommandModelConfigs`); when not running and Antigravity is installed, the Keychain item `gemini` / `antigravity` (via `/usr/bin/security`), the CLI's `antigravity-oauth-token` or `oauth_creds.json` under `~/.gemini/antigravity*` | conversation files, prompts, responses, refresh token values |
 
 No prompt text, response text or session content is stored or displayed.
 

@@ -375,6 +375,23 @@ enum AntigravityTests {
         let r3 = AntigravityCollector.defaultCredentialReader(keychain: { nil })(
             context(Fixtures.tempHome("ag-empty-home"), env: ["ANTIGRAVITY_HOME": custom.path]))
         t.equal(r3?.accessToken ?? "", "old-tok", "ANTIGRAVITY_HOME respected")
+
+        // The CLI's own token file (no Keychain item), in either home.
+        let cliToken = #"{"token":{"access_token":"cli-tok","token_type":"Bearer","refresh_token":"cli-ref","expiry":"2026-11-27T06:45:12.123456-06:00","expires_in":3599},"auth_method":"oauth","id_token_email":"someone@example.com"}"#
+        let cliHome = Fixtures.tempHome("ag-cli-token")
+        let cliDir = cliHome.appendingPathComponent(".gemini/antigravity-cli")
+        try? FileManager.default.createDirectory(at: cliDir, withIntermediateDirectories: true)
+        try? cliToken.write(to: cliDir.appendingPathComponent("antigravity-oauth-token"), atomically: true, encoding: .utf8)
+        let r4 = AntigravityCollector.defaultCredentialReader(keychain: { nil })(context(cliHome))
+        t.equal(r4?.accessToken ?? "", "cli-tok", "antigravity-oauth-token read")
+        t.equal(r4?.source ?? "", "credentials-file")
+        t.equal(r4?.hasRefreshToken, true, "antigravity-oauth-token refresh token detected")
+        t.check((r4?.expiresAt ?? 0) > 1_700_000_000_000, "antigravity-oauth-token expiry parsed")
+        // A later-expiring oauth_creds.json beside it still wins.
+        let later = #"{"access_token":"later-tok","expiry_date":4102444800000}"#
+        try? later.write(to: cliDir.appendingPathComponent("oauth_creds.json"), atomically: true, encoding: .utf8)
+        let r5 = AntigravityCollector.defaultCredentialReader(keychain: { nil })(context(cliHome))
+        t.equal(r5?.accessToken ?? "", "later-tok", "later expiry wins across credential files")
     }
 
     // MARK: plan labels & percentage edge cases
