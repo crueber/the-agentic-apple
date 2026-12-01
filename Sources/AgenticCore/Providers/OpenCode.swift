@@ -2,7 +2,8 @@ import Foundation
 
 /// OpenCode collector, ported from the reference `collectOpencode`.
 ///
-/// Limits come from `opencode api --standalone GET /api/experimental/usage/limits`:
+/// Direct first: OpenCode's own upstream calls with its saved sign-in
+/// (`OpenCodeDirect.swift`). Otherwise limits come from `opencode api --standalone GET /api/experimental/usage/limits`:
 /// a private server for that one request, gone when it returns. Plain
 /// `opencode api` auto-starts OpenCode's long-lived background service when it
 /// is not running, and a daemon this app leaves behind gets attributed to it by
@@ -39,31 +40,40 @@ public struct OpenCodeCollector: ProviderCollector {
         // sqlite3 and opencode are child processes; keep them off the cooperative pool.
         provider.activity = await Blocking.run { Self.activity(context) }
 
+        // Direct first (OpenCodeDirect.swift): no opencode process at all.
+        if let data = await Self.fetchDirect(context) {
+            provider.source = "opencode-direct"
+            Self.apply(data, to: &provider, nowMs: context.nowMs)
+            return provider
+        }
+
         guard let command = context.resolveCommand(context.opencodeCommand, default: "opencode") else {
             provider.error = "opencode not found"
             return provider
         }
 
-        let data: [String: Any]
         switch await Blocking.run({ Self.fetch(command: command, context: context) }) {
         case .error(let message):
             provider.error = message
-            return provider
         case .signedOut:
             provider.status = "Not signed in"
-            return provider
-        case .data(let d):
-            data = d
+        case .data(let data):
+            Self.apply(data, to: &provider, nowMs: context.nowMs)
         }
+        return provider
+    }
 
+    /// Map the usage route's `data` (`{workspace, go, budgets}`) onto the
+    /// provider. Both paths go through here, so they cannot drift apart.
+    static func apply(_ data: [String: Any], to provider: inout Provider, nowMs: Double) {
         let workspace = data["workspace"] as? [String: Any]
         // As the reference: tier is the workspace, status the plan ("demo · Go").
         provider.tier = workspace.map { Sanitize.plain($0["name"], max: 60) } ?? ""
         provider.status = "Go"
-        provider.readAt = context.nowMs
+        provider.readAt = nowMs
         guard let go = data["go"] as? [String: Any] else {
             provider.status = "No Go plan"
-            return provider
+            return
         }
 
         for window in Self.windows {
@@ -92,7 +102,6 @@ public struct OpenCodeCollector: ProviderCollector {
         }
 
         provider.available = !provider.limits.isEmpty
-        return provider
     }
 
     // MARK: - Usage API

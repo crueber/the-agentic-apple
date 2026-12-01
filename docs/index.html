@@ -312,17 +312,17 @@
             </tr>
             <tr>
               <th scope="row"><svg class="mk mk-oc" aria-hidden="true"><use href="#m-opencode"/></svg>OpenCode</th>
-              <td data-label="Source">Asks the installed <code>opencode</code> CLI for its usage limits.</td>
+              <td data-label="Source">OpenCode's saved sign-in; the app asks OpenCode's usage service directly, else the installed <code>opencode</code> CLI.</td>
               <td data-label="Windows">5-hour, weekly, monthly, Console budgets</td>
             </tr>
             <tr>
               <th scope="row"><svg class="mk mk-sq" aria-hidden="true"><use href="#m-grok"/></svg>Grok</th>
-              <td data-label="Source">Grok's local billing snapshot in <code>~/.grok</code> and/or Grok Bot's local cache &mdash; either one is enough.</td>
+              <td data-label="Source">The Grok CLI's saved sign-in; the app asks Grok's billing service directly, else reads the CLI's local billing snapshot in <code>~/.grok</code>. Grok Bot's local cache works on its own too.</td>
               <td data-label="Windows">Weekly or monthly, Grok Bot weekly</td>
             </tr>
             <tr>
               <th scope="row"><svg class="mk mk-sq" aria-hidden="true"><use href="#m-codex"/></svg>Codex</th>
-              <td data-label="Source">Asks the installed <code>codex</code> CLI for its plan's rate limits.</td>
+              <td data-label="Source">Codex's saved ChatGPT sign-in; the app asks OpenAI's usage endpoint directly, else the installed <code>codex</code> CLI.</td>
               <td data-label="Windows">Session, weekly, code review</td>
             </tr>
             <tr>
@@ -332,13 +332,13 @@
             </tr>
             <tr>
               <th scope="row"><svg class="mk mk-sq" aria-hidden="true"><use href="#m-antigravity"/></svg>Antigravity</th>
-              <td data-label="Source">Queries a running Antigravity language server over loopback, or falls back read-only to Antigravity's Keychain sign-in.</td>
+              <td data-label="Source">Queries a running Antigravity language server over loopback, else Antigravity's saved sign-in (read-only) against Google's quota endpoint, else <code>agy</code>'s own <code>/usage</code>.</td>
               <td data-label="Windows">Session (5-hour), weekly (7-day)</td>
             </tr>
           </tbody>
         </table>
       </div>
-      <p class="fine">Grok support is ported from the Omarchy plugin and tested against fixtures only.</p>
+      <p class="fine">Grok's direct billing request is tested against fixtures and an expired live sign-in only.</p>
     </div>
   </section>
 
@@ -349,11 +349,11 @@
       <dl class="privacy">
         <div>
           <dt>Read-only credentials</dt>
-          <dd>Keys and tokens are read, never written, refreshed or cached. When Claude Code's or Antigravity's sign-in has expired, the panel says <em>Sign-in expired</em> (or <em>Limits paused</em>) rather than renewing it behind your back.</dd>
+          <dd>Keys and tokens are read, never written, refreshed or cached &mdash; renewing an agent's sign-in from outside would sign that agent out. When a saved sign-in has expired, the app asks the agent's own tool instead (which renews itself), or the panel says <em>Limits paused</em> rather than renewing it behind your back. A token is only ever sent to its own service.</dd>
         </div>
         <div>
-          <dt>Four destinations, no telemetry</dt>
-          <dd>The app itself contacts only OpenRouter's key and credits endpoints, Anthropic's usage endpoint, Google Antigravity's local language server (or Cloud Code quota endpoint as a read-only fallback), and GitHub to check for and download its own releases. The <code>opencode</code> and <code>codex</code> CLIs it asks talk to their own services, as they always do. No analytics, no accounts; it is MIT-licensed open source, so you can check.</dd>
+          <dt>Only the agents' own services, no telemetry</dt>
+          <dd>The app itself contacts only each agent's own usage endpoint (OpenRouter, Anthropic, OpenAI for Codex, xAI for Grok, OpenCode, and Google Antigravity's local language server or Cloud Code quota endpoint) and GitHub to check for and download its own releases. The <code>opencode</code>, <code>codex</code> and <code>agy</code> CLIs it falls back to talk to their own services, as they always do. No analytics, no accounts; it is MIT-licensed open source, so you can check.</dd>
         </div>
         <div>
           <dt>Signed updates</dt>

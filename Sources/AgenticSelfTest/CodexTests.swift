@@ -7,6 +7,8 @@ enum CodexTests {
     static let now = Date(timeIntervalSince1970: 1_794_916_800) // 2026-11-17T12:00:00Z
     static let fm = FileManager.default
     static let fast = CodexCollector(requestTimeout: 3, accountTimeout: 1)
+    /// Every context gets this unless a test injects its own: the direct path never reaches the network.
+    static let offline = HTTPClient { _, _ in throw HTTPError.transport("offline") }
 
     struct Setup {
         var home: URL
@@ -31,7 +33,7 @@ enum CodexTests {
 
     static func context(_ s: Setup, response: String = "codex/ratelimits-by-id.json", mode: String = "ok",
                         extraEnv: [String: String] = [:], searchPath: [String]? = nil,
-                        codexCommand: String = "") -> CollectorContext {
+                        codexCommand: String = "", http: HTTPClient? = nil) -> CollectorContext {
         var env: [String: String] = [
             "HOME": s.home.path,
             "PATH": "/usr/bin:/bin",
@@ -43,13 +45,14 @@ enum CodexTests {
         env.merge(extraEnv) { _, new in new }
         return CollectorContext(home: s.home, environment: env,
                                 searchPath: searchPath ?? [s.home.appendingPathComponent("bin").path, "/usr/bin", "/bin"],
-                                codexCommand: codexCommand, now: now)
+                                codexCommand: codexCommand, now: now, http: http ?? offline)
     }
 
     static func launched(_ s: Setup) -> Bool { fm.fileExists(atPath: s.marker.path) }
 
     static func run(_ t: TestRun) async {
         t.suite("Codex")
+        await direct(t)
 
         // rateLimitsByLimitId: general windows first, model allowances after, legacy view ignored.
         do {
@@ -203,7 +206,7 @@ enum CodexTests {
         do {
             let home = Fixtures.tempHome("codex-unused")
             let ctx = CollectorContext(home: home, environment: ["HOME": home.path, "PATH": "/usr/bin:/bin"],
-                                       searchPath: ["/usr/bin", "/bin"], now: now)
+                                       searchPath: ["/usr/bin", "/bin"], now: now, http: offline)
             let p = await fast.collect(ctx)
             t.equal(p.available, false)
             t.equal(p.error, "")
@@ -285,6 +288,140 @@ enum CodexTests {
             let custom = Fixtures.fakeBinary(in: s.home.appendingPathComponent("custom"), name: "codex-cli", script: script)
             let p = await fast.collect(context(s, searchPath: ["/usr/bin", "/bin"], codexCommand: custom))
             t.equal(p.available, true, "override used")
+        }
+    }
+}
+
+// MARK: - Direct wham/usage (CodexDirect.swift)
+
+extension CodexTests {
+    final class Requests: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [(String, [String: String])] = []
+        func add(_ url: String, _ headers: [String: String]) { lock.withLock { items.append((url, headers)) } }
+        var all: [(String, [String: String])] { lock.withLock { items } }
+    }
+
+    /// A synthetic unsigned JWT whose `exp` is `exp` (epoch seconds).
+    static func jwt(exp: Double) -> String {
+        let payload = Data(#"{"sub":"synthetic","exp":\#(Int(exp))}"#.utf8).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        return "eyJhbGciOiJub25lIn0.\(payload).c2lnbmF0dXJl"
+    }
+
+    static func chatgptAuth(token: String) -> String {
+        #"{"auth_mode":"chatgpt","OPENAI_API_KEY":null,"tokens":{"id_token":"synthetic","access_token":"\#(token)","refresh_token":"synthetic","account_id":"acct-demo"}}"#
+    }
+
+    static func whamHTTP(_ fixture: String, status: Int = 200, _ requests: Requests) -> HTTPClient {
+        HTTPClient { url, headers in
+            requests.add(url, headers)
+            return HTTPResponse(status: status, body: Fixtures.data(fixture))
+        }
+    }
+
+    static func direct(_ t: TestRun) async {
+        let valid = jwt(exp: now.timeIntervalSince1970 + 3600)
+
+        // Direct answer: no app-server, same rows as the app-server path for the same numbers.
+        do {
+            let s = setup("codex-direct", auth: chatgptAuth(token: valid))
+            let requests = Requests()
+            let p = await fast.collect(context(s, http: whamHTTP("codex/wham-usage.json", requests)))
+            t.check(!launched(s), "direct answer → app-server not started")
+            t.equal(p.source, "codex-direct")
+            t.equal(p.error, "")
+            t.equal(p.available, true)
+            t.equal(p.tier, "Plus")
+            t.near(p.readAt, now.timeIntervalSince1970 * 1000, 1)
+            t.equal(requests.all.count, 1, "one request")
+            if let (url, headers) = requests.all.first {
+                t.equal(url, CodexCollector.usageEndpoint)
+                t.equal(headers["Authorization"], "Bearer \(valid)", "saved access token as Bearer")
+                t.equal(headers["ChatGPT-Account-Id"], "acct-demo", "workspace header")
+            }
+
+            let a = setup("codex-direct-parity")
+            let viaServer = await fast.collect(context(a, response: "codex/ratelimits-by-id.json"))
+            t.equal(viaServer.source, "codex-app-server")
+            t.equal(p.limits.map(\.key), viaServer.limits.map(\.key), "parity: keys")
+            t.equal(p.limits.map(\.label), viaServer.limits.map(\.label), "parity: labels")
+            t.equal(p.limits.map(\.short), viaServer.limits.map(\.short), "parity: shorts")
+            t.equal(p.limits.map(\.percent), viaServer.limits.map(\.percent), "parity: percents")
+            t.equal(p.limits.map(\.resetsAt), viaServer.limits.map(\.resetsAt), "parity: resets")
+            t.equal(p.tier, viaServer.tier, "parity: tier")
+        }
+
+        // A Business seat's spend cap with no windows: same row as the app-server's.
+        do {
+            let s = setup("codex-direct-spend", auth: chatgptAuth(token: valid))
+            let p = await fast.collect(context(s, http: whamHTTP("codex/wham-usage-spend.json", Requests())))
+            let a = setup("codex-direct-spend-parity")
+            let viaServer = await fast.collect(context(a, response: "codex/ratelimits-spend.json"))
+            t.equal(p.source, "codex-direct")
+            t.equal(p.tier, "Business")
+            t.equal(p.limits.map(\.key), viaServer.limits.map(\.key), "spend parity: keys")
+            t.equal(p.limits.map(\.percent), viaServer.limits.map(\.percent), "spend parity: percent")
+            t.equal(p.limits.map(\.resetsAt), viaServer.limits.map(\.resetsAt), "spend parity: reset")
+        }
+
+        // Expired token: no request at all, the app-server runs (and may renew Codex's own sign-in).
+        do {
+            let s = setup("codex-direct-expired", auth: chatgptAuth(token: jwt(exp: now.timeIntervalSince1970 - 10)))
+            let requests = Requests()
+            let p = await fast.collect(context(s, http: whamHTTP("codex/wham-usage.json", requests)))
+            t.check(requests.all.isEmpty, "expired token → no direct request")
+            t.check(launched(s), "expired token → app-server")
+            t.equal(p.source, "codex-app-server")
+        }
+        // Expiring within the margin counts as expired.
+        do {
+            let s = setup("codex-direct-margin", auth: chatgptAuth(token: jwt(exp: now.timeIntervalSince1970 + 30)))
+            let requests = Requests()
+            _ = await fast.collect(context(s, http: whamHTTP("codex/wham-usage.json", requests)))
+            t.check(requests.all.isEmpty, "token expiring within a minute → no direct request")
+        }
+
+        // Refused, rate limited or empty → app-server.
+        for (label, status, fixture) in [("401", 401, "codex/wham-usage.json"), ("429", 429, "codex/wham-usage.json"),
+                                         ("empty", 200, "codex/wham-usage-empty.json")] {
+            let s = setup("codex-direct-\(label)", auth: chatgptAuth(token: valid))
+            let requests = Requests()
+            let p = await fast.collect(context(s, http: whamHTTP(fixture, status: status, requests)))
+            t.equal(requests.all.count, 1, "\(label): direct tried once")
+            t.check(launched(s), "\(label): falls back to the app-server")
+            t.equal(p.source, "codex-app-server", "\(label): app-server answered")
+            t.equal(p.limits.map(\.key), ["session", "weekly", "scoped-weekly", "scoped-review"], "\(label): app-server limits")
+        }
+
+        // Paths that never read the token: keyring store, API key, CODEX_ACCESS_TOKEN.
+        do {
+            let k = setup("codex-direct-keyring", auth: chatgptAuth(token: valid))
+            try? "cli_auth_credentials_store = \"keyring\"\n".write(
+                to: k.home.appendingPathComponent(".codex/config.toml"), atomically: true, encoding: .utf8)
+            let rk = Requests()
+            _ = await fast.collect(context(k, http: whamHTTP("codex/wham-usage.json", rk)))
+            t.check(rk.all.isEmpty, "keyring store → no direct request")
+
+            let api = setup("codex-direct-apikey", auth: #"{"auth_mode":"apikey","OPENAI_API_KEY":"sk-synthetic","tokens":{"access_token":"\#(valid)"}}"#)
+            let ra = Requests()
+            let pa = await fast.collect(context(api, http: whamHTTP("codex/wham-usage.json", ra)))
+            t.check(ra.all.isEmpty, "API-key sign-in → no direct request")
+            t.equal(pa.hint, "Signed in with an API key, which has no plan limits.")
+
+            let e = setup("codex-direct-envtoken", auth: chatgptAuth(token: valid))
+            let re = Requests()
+            _ = await fast.collect(context(e, extraEnv: ["CODEX_ACCESS_TOKEN": "synthetic"], http: whamHTTP("codex/wham-usage.json", re)))
+            t.check(re.all.isEmpty, "CODEX_ACCESS_TOKEN → app-server, no direct request")
+        }
+
+        // No codex binary at all: the direct path still answers.
+        do {
+            let s = setup("codex-direct-nobin", auth: chatgptAuth(token: valid), withBinary: false)
+            let p = await fast.collect(context(s, http: whamHTTP("codex/wham-usage.json", Requests())))
+            t.equal(p.source, "codex-direct")
+            t.equal(p.error, "", "no 'codex not found' when the service answered")
         }
     }
 }

@@ -8,12 +8,15 @@ enum GrokTests {
     static let now = Date(timeIntervalSince1970: 1_794_916_800)
     static let fm = FileManager.default
 
+    /// Every context gets this unless a test injects its own: the direct path never reaches the network.
+    static let offline = HTTPClient { _, _ in throw HTTPError.transport("offline") }
+
     static func context(_ home: URL, environment: [String: String] = [:], grokHome: String = "",
-                        botHome: String = "", now: Date = now) -> CollectorContext {
+                        botHome: String = "", now: Date = now, http: HTTPClient? = nil) -> CollectorContext {
         var env = ["HOME": home.path, "PATH": "/usr/bin:/bin"]
         env.merge(environment) { _, new in new }
         return CollectorContext(home: home, environment: env, searchPath: ["/usr/bin", "/bin"],
-                                grokHome: grokHome, botHome: botHome, now: now)
+                                grokHome: grokHome, botHome: botHome, now: now, http: http ?? offline)
     }
 
     static func copy(_ fixture: String, to dest: URL) {
@@ -53,6 +56,7 @@ enum GrokTests {
     static func run(_ t: TestRun) async {
         t.suite("Grok")
         let c = GrokCollector()
+        await direct(t)
 
         // Full fixture: latest complete snapshot wins over an older one and a torn tail line.
         do {
@@ -252,6 +256,117 @@ enum GrokTests {
             t.equal(p.available, false)
             t.equal(p.error, "")
             t.equal(p.limits.count, 0)
+        }
+    }
+}
+
+// MARK: - Direct billing call (GrokDirect.swift)
+
+extension GrokTests {
+    final class Requests: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [(String, [String: String])] = []
+        func add(_ url: String, _ headers: [String: String]) { lock.withLock { items.append((url, headers)) } }
+        var all: [(String, [String: String])] { lock.withLock { items } }
+    }
+
+    static func writeAuth(_ home: URL, expires: String, issuer: String = "https://auth.x.ai::client-demo") {
+        let dir = home.appendingPathComponent(".grok")
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let json = #"{"\#(issuer)":{"key":"synthetic-key","auth_mode":"oidc","user_id":"user-demo","email":"someone@example.com","refresh_token":"synthetic-refresh","expires_at":"\#(expires)"}}"#
+        try? json.write(to: dir.appendingPathComponent("auth.json"), atomically: true, encoding: .utf8)
+    }
+
+    static func billingHTTP(_ requests: Requests, status: Int = 200, body: String = "grok/billing.json") -> HTTPClient {
+        HTTPClient { url, headers in
+            requests.add(url, headers)
+            return HTTPResponse(status: status, body: Fixtures.data(body))
+        }
+    }
+
+    static func direct(_ t: TestRun) async {
+        let c = GrokCollector()
+        let valid = "2026-11-17T18:00:00.000000Z"
+        // A log whose newest billing line carries the CLI version (and the same numbers as billing.json).
+        let line = billingLine(ts: "2026-11-17T09:00:00Z", used: "\"creditUsagePercent\":37.5,")
+            .replacingOccurrences(of: "{\"ts\"", with: "{\"ver\":\"1.0.97\",\"ts\"")
+
+        // Direct answer: same row as the log path, version header from the log, Bot still added.
+        do {
+            let home = fullHome("grok-direct")
+            writeLog(home, line + "\n")
+            writeAuth(home, expires: valid)
+            let requests = Requests()
+            let p = await c.collect(context(home, http: billingHTTP(requests)))
+            t.equal(p.source, "grok-direct")
+            t.equal(p.error, "")
+            t.equal(p.tier, "SuperGrok")
+            t.near(p.readAt, now.timeIntervalSince1970 * 1000, 1, "readAt = now for a live answer")
+            t.equal(p.limits.map(\.key), ["weekly", "bot"], "plan + bot")
+            t.equal(requests.all.count, 1)
+            if let (url, headers) = requests.all.first {
+                t.equal(url, GrokCollector.billingEndpoint)
+                t.equal(headers["Authorization"], "Bearer synthetic-key")
+                t.equal(headers["X-XAI-Token-Auth"], "xai-grok-cli")
+                t.equal(headers["x-userid"], "user-demo")
+                t.equal(headers["x-grok-client-version"], "1.0.97", "version from the log's ver")
+            }
+
+            let logHome = fullHome("grok-direct-parity")
+            writeLog(logHome, line + "\n")
+            let viaLog = await c.collect(context(logHome))
+            t.equal(viaLog.source, "grok-log")
+            t.equal(p.limits.map(\.key), viaLog.limits.map(\.key), "parity: keys")
+            t.equal(p.limits.map(\.label), viaLog.limits.map(\.label), "parity: labels")
+            t.equal(p.limits.map(\.short), viaLog.limits.map(\.short), "parity: shorts")
+            t.equal(p.limits.map(\.percent), viaLog.limits.map(\.percent), "parity: percents")
+            t.equal(p.limits.map(\.resetsAt), viaLog.limits.map(\.resetsAt), "parity: resets")
+            t.equal(p.tier, viaLog.tier, "parity: tier")
+            t.equal(p.activity, viaLog.activity, "activity stays local on both paths")
+        }
+
+        // No log at all: the direct answer alone is enough (no version header).
+        do {
+            let home = Fixtures.tempHome("grok-direct-nolog")
+            writeAuth(home, expires: valid)
+            let requests = Requests()
+            let p = await c.collect(context(home, http: billingHTTP(requests)))
+            t.equal(p.source, "grok-direct")
+            t.equal(p.limits.map(\.key), ["weekly"])
+            t.equal(p.tier, "", "the billing answer names no plan; without a log there is none")
+            t.equal(requests.all.first?.1["x-grok-client-version"], nil, "no version header without a log")
+        }
+
+        // Expired sign-in: no request, the log line is used.
+        do {
+            let home = fullHome("grok-direct-expired")
+            writeAuth(home, expires: "2026-11-17T11:59:30.000000Z")
+            let requests = Requests()
+            let p = await c.collect(context(home, http: billingHTTP(requests)))
+            t.check(requests.all.isEmpty, "expiring within a minute → no request")
+            t.equal(p.source, "grok-log")
+        }
+
+        // Refused, outdated, rate limited or an unknown shape → the log line.
+        for (label, status, body) in [("401", 401, "grok/billing.json"), ("426", 426, "grok/billing.json"),
+                                      ("429", 429, "grok/billing.json"), ("shape", 200, "codex/wham-usage.json")] {
+            let home = fullHome("grok-direct-\(label)")
+            writeAuth(home, expires: valid)
+            let requests = Requests()
+            let p = await c.collect(context(home, http: billingHTTP(requests, status: status, body: body)))
+            t.equal(requests.all.count, 1, "\(label): tried once")
+            t.equal(p.source, "grok-log", "\(label): log line used")
+            t.near(p.limits.first?.percent ?? -1, 37.5, 0.001, "\(label): log numbers")
+        }
+
+        // Only the auth.x.ai issuer's key is used.
+        do {
+            let home = fullHome("grok-direct-issuer")
+            writeAuth(home, expires: valid, issuer: "https://other.example.invalid::client")
+            let requests = Requests()
+            let p = await c.collect(context(home, http: billingHTTP(requests)))
+            t.check(requests.all.isEmpty, "foreign issuer → no request")
+            t.equal(p.source, "grok-log")
         }
     }
 }

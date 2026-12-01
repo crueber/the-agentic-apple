@@ -44,6 +44,19 @@ public enum Sanitize {
         return out
     }
 
+    /// The `exp` claim of a JWT as epoch milliseconds; 0 when absent or unreadable.
+    /// Only the payload segment is decoded and only `exp` is returned; the token
+    /// itself is never kept, logged or verified (expiry is advisory: it decides
+    /// whether a direct call is worth making).
+    public static func jwtExpiryMs(_ token: String) -> Double {
+        let parts = token.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[1].count <= 16 * 1024 else { return 0 }
+        var b64 = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        b64 += String(repeating: "=", count: (4 - b64.count % 4) % 4)
+        guard let data = Data(base64Encoded: b64), let payload = jsonObject(data) else { return 0 }
+        return dateMs(payload["exp"])
+    }
+
     /// Epoch milliseconds from seconds, milliseconds or an ISO-8601 string. 0 when unknown.
     public static func dateMs(_ value: Any?) -> Double {
         if let n = number(value), n > 0 {

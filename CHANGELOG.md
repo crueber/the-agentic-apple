@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.3.0 — 2026-12-01
+
+- **Codex, Grok and OpenCode now ask their services directly.** Reading local
+  data kept breaking: CLI upgrades, a background service that raised privacy
+  prompts in this app's name, a missing log line. Each now makes the same
+  usage request the agent itself makes, with the sign-in it already saved, and
+  only falls back to the old local path when that can't be used:
+  - **Codex:** `chatgpt.com/backend-api/wham/usage` with the ChatGPT sign-in in
+    `~/.codex/auth.json`; no `codex app-server` on a normal refresh.
+  - **Grok:** `cli-chat-proxy.grok.com/v1/billing?format=credits` with the
+    sign-in in `~/.grok/auth.json`; the billing log line is the fallback.
+  - **OpenCode:** `opencode.ai/zen/go/v1/usage` and the Console budgets with
+    the sign-in in `opencode.db`; no `opencode` process on a normal refresh.
+  The rows, labels and plan are identical on both paths.
+- **Antigravity can stay live when it is closed.** When its saved sign-in has
+  lapsed but is renewable, the app runs `agy -p /usage --output-format json`
+  (at most once every 10 minutes), a client command that uses no model turn,
+  then reads the sign-in again in case `agy` renewed it. A missing or refused
+  sign-in never starts `agy`. A disabled quota bucket now counts as used up
+  rather than free.
+- **Sign-ins are still never renewed.** Codex, Claude, Grok and OpenCode use
+  each renewal token only once, so renewing one here would sign the agent out.
+  An expired sign-in skips the direct request, and the agent's own tool (which
+  renews itself) or the last numbers, marked stale, take over.
+- **A token can only reach its own service.** Every request that carries a key
+  or token is checked against a fixed list of hosts and refused otherwise, so
+  a server address read from a file can never receive one.
+
 ## 1.2.4 — 2026-12-01
 
 - **Antigravity limits while the CLI is in use.** Antigravity CLI 1.5.x no

@@ -2,14 +2,15 @@ import Foundation
 
 /// Grok collector, ported from the reference plugin's `grok.js` + `collectGrok`.
 ///
-/// Grok's TUI logs the billing snapshot it fetched when a session starts as
+/// Direct first: the CLI's own billing call with its saved sign-in
+/// (`GrokDirect.swift`). Otherwise, as before: Grok's TUI logs the billing snapshot it fetched when a session starts as
 /// `billing: fetched credits config` in `~/.grok/logs/unified.jsonl`. That line
 /// carries the plan pool's usage percentage, its period and the tier. Reading it
 /// needs no token, no network and no Grok process of our own.
 ///
 /// Local session ledgers (`sessions/<workspace>/<session>/usage.json`) give
 /// per-turn token counts for this period's activity. Only numbers are read;
-/// prompts, responses and `auth.json` are never opened.
+/// prompts and responses are never opened (`auth.json` only by the direct path).
 ///
 /// Grok Bot keeps a separate weekly allowance; its desktop app caches the
 /// reading as small JSON `*.blob` files under its persistence directory.
@@ -23,7 +24,21 @@ public struct GrokCollector: ProviderCollector {
     static let billingMarker = "billing: fetched credits config"
 
     public func collect(_ context: CollectorContext) async -> Provider {
-        Self.collectSync(context)
+        let logURL = Self.grokHome(context).appendingPathComponent("logs/unified.jsonl")
+        let found = await Blocking.run { Self.lastBillingMessage(logURL) }
+        let version = Self.headerSafe(found.message?["ver"])
+        if var billing = await Self.fetchDirect(context, clientVersion: version) {
+            // The billing answer names no plan; the CLI adds `subscriptionTier`
+            // to its log line from elsewhere, so take it from the newest line.
+            if billing["subscriptionTier"] == nil,
+               let tier = (found.message?["ctx"] as? [String: Any])?["subscriptionTier"] {
+                billing["subscriptionTier"] = tier
+            }
+            return await Blocking.run {
+                Self.collectSync(context, found: (["ctx": billing, "ts": context.nowMs], ""), source: "grok-direct")
+            }
+        }
+        return await Blocking.run { Self.collectSync(context, found: found) }
     }
 
     // MARK: - Paths
@@ -233,12 +248,12 @@ public struct GrokCollector: ProviderCollector {
 
     // MARK: - Collect
 
-    static func collectSync(_ context: CollectorContext) -> Provider {
-        var provider = Provider(id: .grok, source: "grok-log")
+    /// `found` is the billing snapshot: the last log line, or the direct answer wrapped as one.
+    static func collectSync(_ context: CollectorContext, found: (message: [String: Any]?, error: String),
+                            source: String = "grok-log") -> Provider {
+        var provider = Provider(id: .grok, source: source)
         let nowMs = context.nowMs
         let home = grokHome(context)
-        let logURL = home.appendingPathComponent("logs/unified.jsonl")
-        let found = lastBillingMessage(logURL)
 
         // Grok Bot (the desktop app) keeps its own weekly allowance, read from its
         // cache. It is read first: someone who only uses Grok Bot has no CLI log.

@@ -88,9 +88,11 @@ own source says. The bar only draws the agents that pass:
   store (`opencode auth export`), or when an OpenRouter [management
   key](#management-key-account-wide) is saved in Settings (or in
   `OPENROUTER_MANAGEMENT_KEY`). Keys are never cached.
-- **OpenCode** — appears when the installed `opencode` answers with a Go
+- **OpenCode** — appears when OpenCode's service (asked directly with
+  OpenCode's saved sign-in, else through the installed `opencode`) reports a Go
   allowance.
-- **Grok** — appears when Grok's local billing snapshot has a reading, or
+- **Grok** — appears when Grok's service (asked directly with the CLI's saved
+  sign-in) or its local billing snapshot has a reading, or
   when the Grok Bot desktop app has cached its weekly allowance (Grok Bot alone
   is enough — no Grok CLI needed).
 - **Codex** — appears when the Codex CLI is signed in to a plan with rate
@@ -100,7 +102,7 @@ own source says. The bar only draws the agents that pass:
   `claude auth login`.
 - **Antigravity** — appears when a running Antigravity language server (CLI,
   Desktop App or IDE) reports a plan or quota, or when the read-only OAuth
-  fallback returns a plan or quota.
+  fallback or `agy -p /usage` returns a plan or quota.
 
 An agent with no plan, no key and no usage is left out rather than shown as an
 empty shell. Detection is per Mac: copy the app to another computer and it
@@ -235,17 +237,28 @@ Management keys cannot run completions; the app only uses one to read usage.
 
 ### OpenCode
 
-The numbers come from the local OpenCode service — no second login, no key to
-paste:
+No second login and no key to paste: the app uses the sign-in OpenCode already
+saved. First it asks OpenCode's own service directly, the same two requests
+OpenCode makes for its usage page:
+
+- `GET https://opencode.ai/zen/go/v1/usage` for the Go allowance;
+- `GET https://opencode.ai/console/api/policies/current-budgets` for Console budgets.
+
+The sign-in is the active `opencode` row of the `credential` table in
+`opencode.db`, read with `/usr/bin/sqlite3 -readonly`. It is used only while it
+is valid, only sent to `opencode.ai`, and never renewed: OpenCode's renewal
+tokens work only once, so renewing one here would sign OpenCode out.
+
+When that sign-in has expired or the request fails, the app asks the installed
+OpenCode instead, which renews its own sign-in:
 
 ```bash
 opencode api --standalone GET /api/experimental/usage/limits
 ```
 
-That endpoint reports the Go allowance and Console budgets of the workspace
-your installed OpenCode is signed in to. `--standalone` starts a private
-server for that one request, with the same credentials, and nothing is left
-running afterwards. The app never starts OpenCode's shared background service
+That endpoint reports the same Go allowance and Console budgets.
+`--standalone` starts a private server for that one request, with the same
+credentials, and nothing is left running afterwards. The app never starts OpenCode's shared background service
 (plain `opencode api` would); only if the standalone request fails and that
 service is already running (`opencode service status`) does it ask the service
 instead.
@@ -264,9 +277,23 @@ its shape.
 
 ### Grok
 
-There is no API key, no network request and no second login. The installed Grok
-CLI asks its own service for billing data when a session starts and logs the
-answer to:
+There is no API key to paste and no second login. First the app asks Grok's
+service directly, the same billing request the Grok CLI makes:
+
+```text
+GET https://cli-chat-proxy.grok.com/v1/billing?format=credits
+```
+
+with the sign-in the CLI saved in `~/.grok/auth.json` (only its key, expiry
+and user id are read). It is used only while it is valid, only sent to
+`cli-chat-proxy.grok.com`, and never renewed: xAI's renewal tokens work only
+once, so renewing one here would sign the CLI out. The request names the CLI
+version from Grok's log, never by running `grok`. The billing answer doesn't
+name your plan, so the plan name also comes from Grok's newest log line.
+
+When that sign-in has expired or the request fails, the app falls back to what
+the CLI logged. The CLI asks its own service for billing data when a session
+starts and logs the answer to:
 
 ```text
 ~/.grok/logs/unified.jsonl
@@ -277,8 +304,7 @@ The app scans that log backwards (at most 32 MB) for the last
 period and tier from it. The window is labelled from its own period: *Weekly
 limit*, *Daily limit* or *Monthly limit*. For local activity it sums the
 numeric per-turn ledgers under `~/.grok/sessions/<workspace>/<session>/usage.json`
-for the current period. Prompts, responses and `~/.grok/auth.json` are never
-opened. The Grok home is the **Grok home** setting, else `$GROK_HOME`, else
+for the current period. Prompts and responses are never opened. The Grok home is the **Grok home** setting, else `$GROK_HOME`, else
 `~/.grok`.
 
 **Grok Bot** has a separate weekly allowance. Its desktop app caches the reading
@@ -296,15 +322,31 @@ Grok CLI writes a billing snapshot, the plan's **Weekly limit** appears beside i
 Open Grok Bot to refresh that cache. A reading past its expiry or its reset is
 shown as *stale* with an em dash.
 
-Grok only updates its snapshot when a Grok session runs — also the only time
-your allowance can change — so run `grok` once (and open `/usage` if this is the
-first time) to create the first snapshot. A plan window past its period end is
-marked stale until the next session writes a fresh one.
+Grok only updates its log when a Grok session runs, and its sign-in lasts a
+limited time, so run `grok` once (and open `/usage` if this is the first time)
+when Grok shows nothing. A plan window past its period end is marked stale until
+a fresh reading arrives.
 
 ### Codex
 
-Codex limits come from the Codex app-server, the same RPC Omarchy's Codex
-collector uses. Each refresh the app starts:
+First the app asks OpenAI directly, the same request the Codex CLI makes for
+its rate limits:
+
+```text
+GET https://chatgpt.com/backend-api/wham/usage
+```
+
+with the ChatGPT sign-in Codex saved in `~/.codex/auth.json` (or
+`$CODEX_HOME`). It is used only when Codex keeps its sign-in in that file (not
+the Keychain), the sign-in is a ChatGPT plan rather than an API key, and the
+access token has not expired. It is only sent to `chatgpt.com` and never
+renewed: OpenAI's renewal tokens work only once, so renewing one here would
+sign Codex out. The answer is mapped exactly as the app-server's is, so the rows
+are the same either way.
+
+Otherwise, including when that token has expired, limits come from the Codex
+app-server, the same RPC Omarchy's Codex collector uses, and Codex renews its
+own sign-in. The app starts:
 
 ```bash
 codex -s read-only -a on-request app-server
@@ -329,9 +371,9 @@ the search path, skipping mise shims and other lazy launchers; else
 with its own `node` first on `PATH`).
 
 Before starting the app-server, the app checks `~/.codex` (or `$CODEX_HOME`)
-for credentials: it parses `auth.json` only for `auth_mode` and whether an API
-key is present, and reads `cli_auth_credentials_store` from `config.toml`. No
-token value is read or kept. Without credentials Codex stays out of the bar
+for credentials: `auth.json`'s `auth_mode` and whether an API key is present,
+and `cli_auth_credentials_store` from `config.toml`. The access token is read
+only for the direct request above and is never kept. Without credentials Codex stays out of the bar
 (`--json` reports *Waiting for auth*); an API-key sign-in has no plan limits and stays out of the bar. Run
 `codex login` to use a subscription plan.
 
@@ -401,9 +443,17 @@ Antigravity Desktop App (2.0) and Antigravity IDE:
    (`antigravityHome` setting or `ANTIGRAVITY_HOME`), and queries
    `https://daily-cloudcode-pa.googleapis.com` (`v1internal:loadCodeAssist`,
    `v1internal:retrieveUserQuotaSummary`, `v1internal:fetchAvailableModels`,
-   `v1internal:retrieveUserQuota`). Tokens are read-only and never refreshed; a
-   lapsed access token shows *Limits paused* (or *Sign-in expired*) and keeps the
-   last numbers marked stale until Antigravity refreshes its own sign-in.
+   `v1internal:retrieveUserQuota`). Tokens are read-only and never refreshed.
+3. **`agy` fallback:** when that sign-in has lapsed but can still be renewed
+   (*Limits paused*), the app runs `agy -p /usage --output-format json` (only
+   `agy`, never `antigravity`, in an empty working folder, 30-second limit, at
+   most once every 10 minutes; each run adds one log file to `agy`'s own log
+   folder). It is a client command: no model turn, no tokens used. Running
+   `agy` is expected to renew Antigravity's own sign-in, so the app reads the
+   sign-in again right after. A missing or refused sign-in never starts `agy`
+   (it could begin a login); then, or if `agy` can't answer, the panel shows
+   *Limits paused* or *Sign-in expired* and keeps the last numbers, marked
+   stale.
 
 When `RetrieveUserQuotaSummary` returns grouped windows, the panel shows
 **Session (5-hour)** and **Weekly (7-day)** for Antigravity's primary Gemini
@@ -419,11 +469,11 @@ collector normalises them into the same shape:
 | Agent | Source |
 | --- | --- |
 | OpenRouter | A management key (`OPENROUTER_MANAGEMENT_KEY`, else the Keychain item via `security`) → `/api/v1/keys` and `/api/v1/credits`; otherwise `OPENROUTER_API_KEY`, an auth file, OpenCode's `auth.json`, or `opencode auth export`; then `/api/v1/key` and `/api/v1/credits` |
-| OpenCode | `opencode api --standalone GET /api/experimental/usage/limits` (falls back to an already-running service); activity from `opencode.db` via `sqlite3 -readonly` |
-| Grok | `~/.grok/logs/unified.jsonl`, `~/.grok/sessions/**/usage.json`, and the Grok Bot app cache |
-| Codex | `codex -s read-only -a on-request app-server` → `account/rateLimits/read` |
+| OpenCode | The saved sign-in in `opencode.db` → `opencode.ai/zen/go/v1/usage` and Console budgets; otherwise `opencode api --standalone GET /api/experimental/usage/limits` (falls back to an already-running service); activity from `opencode.db` via `sqlite3 -readonly` |
+| Grok | The saved sign-in in `~/.grok/auth.json` → `cli-chat-proxy.grok.com/v1/billing?format=credits`; otherwise `~/.grok/logs/unified.jsonl`; activity from `~/.grok/sessions/**/usage.json`; the Grok Bot app cache |
+| Codex | The saved ChatGPT sign-in in `~/.codex/auth.json` → `chatgpt.com/backend-api/wham/usage`; otherwise `codex -s read-only -a on-request app-server` → `account/rateLimits/read` |
 | Claude | Keychain or `~/.claude/.credentials.json`, then `api.anthropic.com/api/oauth/usage`; activity from `~/.claude/projects` |
-| Antigravity | Running local `language_server_macos*` Connect-RPC on `127.0.0.1` (`GetUserStatus` / `RetrieveUserQuotaSummary`), else read-only Keychain `gemini` / `antigravity`, `antigravity-oauth-token` or `oauth_creds.json` → `daily-cloudcode-pa.googleapis.com` |
+| Antigravity | Running local `language_server_macos*` Connect-RPC on `127.0.0.1` (`GetUserStatus` / `RetrieveUserQuotaSummary`), else read-only Keychain `gemini` / `antigravity`, `antigravity-oauth-token` or `oauth_creds.json` → `daily-cloudcode-pa.googleapis.com`, else `agy -p /usage --output-format json` |
 
 Schedule and caching:
 
@@ -776,10 +826,15 @@ after `-w`, so `security` asks for it instead of taking it on the command line).
 - **Keys and tokens are never cached, logged, printed or passed on a command
   line.** The OpenRouter key (inference or management) is used only in an
   HTTPS `Authorization` header to `openrouter.ai`; Claude's OAuth token only in
-  one to `api.anthropic.com`; Antigravity's OAuth token (fallback only) only in
+  one to `api.anthropic.com`; Codex's access token only in one to `chatgpt.com`;
+  Grok's sign-in key only in one to `cli-chat-proxy.grok.com`; OpenCode's sign-in
+  only in one to `opencode.ai`; Antigravity's OAuth token (fallback only) only in
   one to `daily-cloudcode-pa.googleapis.com`; Antigravity's ephemeral local CSRF
-  nonce only in `X-Codeium-Csrf-Token` to `127.0.0.1`. They are re-read at
-  request time and dropped afterwards. Error text from OpenRouter is scrubbed of
+  nonce only in `X-Codeium-Csrf-Token` to `127.0.0.1`. A request carrying a key
+  or token to any other host is refused before it is sent. Agents' sign-ins are
+  read-only: never renewed or written back (their renewal tokens work only once,
+  so renewing one would sign the agent out). They are re-read at request time
+  and dropped afterwards. Error text from OpenRouter is scrubbed of
   the key before display.
 - **The OpenRouter management key** is stored only in your login Keychain
   (generic password `com.crueber.agentic-apple.openrouter-management-key`,
@@ -788,7 +843,7 @@ after `-w`, so `security` asks for it instead of taking it on the command line).
   launch with `security find-generic-password … -w` (the key arrives on
   stdout) and keeps it in memory. It is never put in the defaults domain, the cache, logs,
   errors or `--json`/`--text` output, and the field never shows it again.
-- **Network requests made by the app** go to four destinations (plus local
+- **Network requests made by the app** go to these destinations (plus local
   loopback for a running Antigravity language server):
   1. OpenRouter's `/api/v1/key` and `/api/v1/credits` — or, with a management
      key, `/api/v1/keys` and `/api/v1/credits`, plus at most once a month
@@ -796,12 +851,16 @@ after `-w`, so `security` asks for it instead of taking it on the command line).
      JSON body: the cost metric and the previous N months; none when the usage
      meter is off);
   2. Anthropic's `/api/oauth/usage`;
-  3. Google Antigravity's local loopback Connect-RPC (`127.0.0.1` only, when a
+  3. `chatgpt.com/backend-api/wham/usage` (Codex), `cli-chat-proxy.grok.com/v1/billing?format=credits`
+     (Grok), and `opencode.ai/zen/go/v1/usage` plus
+     `opencode.ai/console/api/policies/current-budgets` (OpenCode), each only
+     while that agent's saved sign-in is valid;
+  4. Google Antigravity's local loopback Connect-RPC (`127.0.0.1` only, when a
      language server is running), or `daily-cloudcode-pa.googleapis.com`
      (`v1internal:loadCodeAssist`, `v1internal:retrieveUserQuotaSummary`,
      `v1internal:fetchAvailableModels`, `v1internal:retrieveUserQuota`) as the
      read-only OAuth fallback when installed and not running;
-  4. GitHub, for [updates](#updates): `api.github.com` for this repository's
+  5. GitHub, for [updates](#updates): `api.github.com` for this repository's
      `releases/latest`, then the release's `.dmg` and `.dmg.sig` from
      `github.com`, which redirects to `release-assets.githubusercontent.com`
      (only `github.com` and `*.githubusercontent.com` are accepted).
@@ -813,18 +872,20 @@ after `-w`, so `security` asks for it instead of taking it on the command line).
   timeout and a 1 MB response cap. Update downloads are HTTPS only, follow
   redirects only to those GitHub hosts, and are capped at 4 KB (signature) and
   64 MB (disk image).
-  None of them sends cookies or uses a URL cache. `opencode` and the Codex
-  app-server, when the app starts them, make their own requests under their
-  own credentials.
+  None of them sends cookies or uses a URL cache. `opencode`, the Codex
+  app-server and `agy`, when the app starts them, make their own requests
+  under their own credentials.
 - **No telemetry, no analytics.** The update check is the only request that is
   not about your agents' usage, and it identifies nothing about you.
 - **Local reads:** the app's own OpenRouter management key Keychain item (when
   saved); Claude Code's Keychain item and credential file, profile and
   transcripts; Antigravity's running local language server (or, when not running
   and installed, its `gemini` / `antigravity` Keychain item,
-  `antigravity-oauth-token` or `oauth_creds.json`); Codex's `auth.json` (mode and key presence only) and
-  `config.toml`; `~/.grok` logs and session ledgers (never `auth.json`); the
-  Grok Bot app cache; OpenCode's `auth.json`, `opencode.db` (counts only) and
+  `antigravity-oauth-token` or `oauth_creds.json`); Codex's `auth.json` (mode,
+  key presence, and the ChatGPT access token and account id for the direct
+  request) and `config.toml`; `~/.grok` logs, session ledgers and `auth.json`
+  (key, expiry and user id only); the Grok Bot app cache; OpenCode's
+  `auth.json`, `opencode.db` (counts, and the active `opencode` sign-in) and
   local API.
 - **Cache:** `~/Library/Caches/com.crueber.agentic-apple/`, a mode-`0700`
   directory with two mode-`0600` files:
@@ -861,15 +922,14 @@ See [`SECURITY.md`](SECURITY.md) for reporting and the full data-flow notes.
 
 ## Known limitations
 
-- **The Grok CLI reader is not field-tested on macOS.** It is a faithful port
-  of the Omarchy plugin's and passes the offline fixtures, but it has not been
-  checked against a live Grok CLI install on a Mac. (Grok Bot's cache in
-  `~/Library/Application Support/Grok Bot/sand-client-persistence` has been.)
+- **Grok's direct billing request is not yet field-tested.** It follows the
+  Grok CLI's own request and passes the offline fixtures, but it has only been
+  checked live with an expired sign-in (which correctly falls back to the log).
 - **OpenCode's usage endpoint is experimental** (`/api/experimental/…`) and may
   change shape in a future OpenCode release.
-- **Codex starts its own app-server briefly each refresh** — a short-lived
-  `codex app-server` process, shut down as soon as it answers. That is how
-  Codex exposes its limits; there is no file to read instead.
+- **Codex may start its own app-server briefly** — only when the direct
+  request can't be used (Keychain-stored sign-in, expired token, or a refusal):
+  a short-lived `codex app-server` process, shut down as soon as it answers.
 - **Only allowlisted shell variables reach the menu bar app**, read once per
   launch (see [Automatic selection](#automatic-selection)).
 
@@ -893,10 +953,10 @@ files, or set the matching path in **Settings → Advanced** and refresh.
 | --- | --- |
 | OpenRouter | `OPENROUTER_API_KEY` exported by your login shell, `opencode auth export` contains an `openrouter` credential, set **OpenCode auth file**, or save a management key in **Settings → Advanced** |
 | OpenCode | `opencode auth list`; `opencode api --standalone GET /api/experimental/usage/limits` answers with a `go` block |
-| Grok | `~/.grok/logs/unified.jsonl` exists; run `grok` once and open `/usage` |
+| Grok | `~/.grok/auth.json` holds a current sign-in, or `~/.grok/logs/unified.jsonl` exists; run `grok` once and open `/usage` |
 | Codex | `codex login`; an API-key sign-in intentionally has no plan limits; set **codex** in Settings if it lives somewhere unusual |
 | Claude | `claude auth login`; allow `security` at the Keychain prompt |
-| Antigravity | Open Antigravity (or start `antigravity`); the CLI keeps `~/.gemini/antigravity-cli/antigravity-oauth-token` fresh while it runs, and after it exits the numbers turn *Limits paused* (stale) within about an hour. For the fallback while closed, allow `security` on the `gemini` / `antigravity` Keychain item or set **Antigravity home** in Settings |
+| Antigravity | Open Antigravity, or make sure `agy` is on your login shell's `PATH`: when the saved sign-in has lapsed the app runs `agy -p /usage` (at most every 10 minutes). *Sign-in expired* needs `agy` (or Antigravity) to sign in again. Allow `security` on the `gemini` / `antigravity` Keychain item, or set **Antigravity home** in Settings |
 
 **Claude says "Sign-in expired".** Run `claude auth login` (or start Claude
 Code) and refresh. **"Limits paused"** only needs Claude Code to start once.

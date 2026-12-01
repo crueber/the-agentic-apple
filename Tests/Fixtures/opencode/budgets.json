@@ -1,0 +1,2 @@
+[{"ruleID":"console","limitDollars":10,"spentDollars":2.5,"scope":"workspace","per":"month","coverage":"all","models":[],"vendors":[],"picked":true,"shared":false,"resetsAt":"2026-11-29T23:33:20.000Z"},
+ {"ruleID":"zero","limitDollars":0,"spentDollars":1,"scope":"workspace","per":"month","coverage":"all","models":[],"vendors":[],"picked":false,"shared":false,"resetsAt":"2026-11-29T23:33:20.000Z"}]

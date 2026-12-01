@@ -39,6 +39,7 @@ enum AntigravityTests {
 
     static func run(_ t: TestRun) async {
         t.suite("Antigravity")
+        await cliFallback(t)
         processDiscovery(t)
         await localQuotaSummary(t)
         await localUserStatusFallback(t)
@@ -439,5 +440,164 @@ enum AntigravityTests {
         t.equal(liveLimits.map(\.short), ["5h", "7d"], "live shape shorts")
         t.near(liveLimits[0].percent, 60, 0.01, "live Gemini 5h used percent")
         t.near(liveLimits[1].percent, 16, 0.01, "live Gemini weekly used percent")
+    }
+}
+
+// MARK: - agy -p /usage fallback (AntigravityCLI.swift)
+
+extension AntigravityTests {
+    final class RunCount: @unchecked Sendable {
+        private let lock = NSLock()
+        private var n = 0
+        func hit() { lock.withLock { n += 1 } }
+        var count: Int { lock.withLock { n } }
+    }
+
+    static func cliFallback(_ t: TestRun) async {
+        let now = Date()
+        let agyData = Fixtures.data("antigravity/agy-usage.json")
+
+        // Same rows as Cloud Code's quota summary for the same numbers.
+        let viaCLI = AntigravityCollector.limitsFromCLIUsage(agyData) ?? []
+        let summary = Sanitize.jsonObject(Fixtures.data("antigravity/quota-summary.json")) ?? [:]
+        let viaCloud = AntigravityCollector.limitsFromQuotaSummary(summary)
+        t.check(!viaCLI.isEmpty, "agy usage parsed")
+        t.equal(viaCLI.map(\.key), viaCloud.map(\.key), "parity: keys")
+        t.equal(viaCLI.map(\.label), viaCloud.map(\.label), "parity: labels")
+        t.equal(viaCLI.map(\.short), viaCloud.map(\.short), "parity: shorts")
+        t.equal(viaCLI.map(\.percent), viaCloud.map(\.percent), "parity: percents")
+        t.equal(viaCLI.map(\.resetsAt), viaCloud.map(\.resetsAt), "parity: resets")
+        t.equal(viaCLI.map(\.limited), viaCloud.map(\.limited), "parity: limited")
+        t.equal(AntigravityCollector.limitsFromCLIUsage(Data(#"{"command":{"name":"help","data":{}}}"#.utf8)), nil,
+                "another command's answer is ignored")
+        t.equal(AntigravityCollector.limitsFromCLIUsage(Data("not json".utf8)), nil, "garbage ignored")
+
+        // A disabled bucket counts as used up, not free.
+        let disabled = AntigravityCollector.usedPercent(from: ["remainingFraction": 1.0, "disabled": true])
+        t.equal(disabled?.percent, 100)
+        t.equal(disabled?.limited, true)
+
+        let installedHome = Fixtures.tempHome("ag-cli-installed")
+        try? FileManager.default.createDirectory(at: installedHome.appendingPathComponent(".gemini/antigravity-cli"),
+                                                 withIntermediateDirectories: true)
+        let expired = AntigravityCredentials(accessToken: token, expiresAt: (now.timeIntervalSince1970 - 60) * 1000,
+                                             hasRefreshToken: true, source: "credentials-file")
+        let noNetwork = httpClient(Calls()) { _, _, _ in HTTPResponse(status: 500, body: Data()) }
+
+        // Lapsed but renewable sign-in, Antigravity closed: agy answers.
+        do {
+            let runs = RunCount()
+            let p = await AntigravityCollector(processDiscoverer: { _ in [] }, credentialReader: { _ in expired },
+                                               usageRunner: { _ in runs.hit(); return agyData }, cliMemo: .init())
+                .collect(context(installedHome, now: now, http: noNetwork))
+            t.equal(runs.count, 1, "agy run once")
+            t.equal(p.source, "antigravity-cli")
+            t.equal(p.available, true)
+            t.equal(p.error, "")
+            t.equal(p.limits.map(\.key), viaCloud.map(\.key))
+        }
+
+        // Missing or refused sign-in: agy is never started (it could begin a login).
+        do {
+            let runs = RunCount()
+            let closed = await AntigravityCollector(processDiscoverer: { _ in [] }, credentialReader: { _ in nil },
+                                                    usageRunner: { _ in runs.hit(); return agyData }, cliMemo: .init())
+                .collect(context(installedHome, now: now))
+            t.equal(closed.status, "Not running")
+            t.check(!closed.error.isEmpty, "still an error, so the merge keeps the last numbers")
+            let noRefresh = AntigravityCredentials(accessToken: token, expiresAt: (now.timeIntervalSince1970 - 60) * 1000,
+                                                   hasRefreshToken: false, source: "credentials-file")
+            let signedOut = await AntigravityCollector(processDiscoverer: { _ in [] }, credentialReader: { _ in noRefresh },
+                                                       usageRunner: { _ in runs.hit(); return agyData }, cliMemo: .init())
+                .collect(context(installedHome, now: now, http: noNetwork))
+            t.equal(signedOut.status, "Sign-in expired")
+            let live = AntigravityCredentials(accessToken: token, expiresAt: (now.timeIntervalSince1970 + 3600) * 1000,
+                                              hasRefreshToken: true, source: "credentials-file")
+            let refusedHTTP = httpClient(Calls()) { _, _, _ in HTTPResponse(status: 401, body: Data()) }
+            let refused = await AntigravityCollector(processDiscoverer: { _ in [] }, credentialReader: { _ in live },
+                                                     usageRunner: { _ in runs.hit(); return agyData }, cliMemo: .init())
+                .collect(context(installedHome, now: now, http: refusedHTTP))
+            t.equal(refused.status, "Sign-in expired")
+            t.equal(runs.count, 0, "agy only for a lapsed, renewable sign-in")
+        }
+
+        // agy fails: Limits paused stands (the merge keeps the last numbers, stale).
+        do {
+            let paused = await AntigravityCollector(processDiscoverer: { _ in [] }, credentialReader: { _ in expired },
+                                                    usageRunner: { _ in nil }, cliMemo: .init())
+                .collect(context(installedHome, now: now, http: noNetwork))
+            t.equal(paused.status, "Limits paused")
+        }
+
+        // At most one agy run per interval; in between, its answer is reused with its own readAt.
+        do {
+            let runs = RunCount()
+            let memo = AntigravityCollector.CLIMemo()
+            let collector = AntigravityCollector(processDiscoverer: { _ in [] }, credentialReader: { _ in expired },
+                                                 usageRunner: { _ in runs.hit(); return agyData }, cliMemo: memo)
+            let first = await collector.collect(context(installedHome, now: now, http: noNetwork))
+            let soon = await collector.collect(context(installedHome, now: now.addingTimeInterval(300), http: noNetwork))
+            t.equal(runs.count, 1, "second refresh within 10 minutes reuses the answer")
+            t.equal(soon.source, "antigravity-cli")
+            t.equal(soon.readAt, first.readAt, "reused answer keeps its original readAt")
+            _ = await collector.collect(context(installedHome, now: now.addingTimeInterval(660), http: noNetwork))
+            t.equal(runs.count, 2, "after the interval agy runs again")
+
+            let failing = RunCount()
+            let failMemo = AntigravityCollector.CLIMemo()
+            let failingCollector = AntigravityCollector(processDiscoverer: { _ in [] }, credentialReader: { _ in expired },
+                                                        usageRunner: { _ in failing.hit(); return nil }, cliMemo: failMemo)
+            _ = await failingCollector.collect(context(installedHome, now: now, http: noNetwork))
+            let again = await failingCollector.collect(context(installedHome, now: now.addingTimeInterval(60), http: noNetwork))
+            t.equal(failing.count, 1, "a failed agy run is not retried every refresh")
+            t.equal(again.status, "Limits paused")
+        }
+
+        // agy renewed the sign-in: the collector reads it again and answers directly, with the plan.
+        do {
+            let renewed = AntigravityCredentials(accessToken: token + "-renewed",
+                                                 expiresAt: (now.timeIntervalSince1970 + 3600) * 1000,
+                                                 hasRefreshToken: true, source: "keychain")
+            let reads = RunCount()
+            let http = httpClient(Calls()) { url, headers, _ in
+                guard headers["Authorization"] == "Bearer \(token)-renewed" else { return HTTPResponse(status: 401, body: Data()) }
+                if url.hasSuffix(":loadCodeAssist") {
+                    return HTTPResponse(status: 200, body: Fixtures.data("antigravity/load-code-assist.json"))
+                }
+                return HTTPResponse(status: 200, body: Fixtures.data("antigravity/quota-summary.json"))
+            }
+            let p = await AntigravityCollector(processDiscoverer: { _ in [] },
+                                               credentialReader: { _ in reads.hit(); return reads.count == 1 ? expired : renewed },
+                                               usageRunner: { _ in agyData }, cliMemo: .init())
+                .collect(context(installedHome, now: now, http: http))
+            t.equal(reads.count, 2, "sign-in read again after agy")
+            t.equal(p.source, "antigravity-oauth (keychain)", "renewed sign-in answered directly")
+            t.check(!p.tier.isEmpty, "plan back via loadCodeAssist")
+            t.equal(p.limits.map(\.key), viaCloud.map(\.key))
+        }
+
+        // A valid direct read never runs agy; neither does a Mac without Antigravity.
+        do {
+            let runs = RunCount()
+            let live = AntigravityCredentials(accessToken: token, expiresAt: (now.timeIntervalSince1970 + 3600) * 1000,
+                                              hasRefreshToken: true, source: "credentials-file")
+            let http = httpClient(Calls()) { url, _, _ in
+                if url.hasSuffix(":loadCodeAssist") {
+                    return HTTPResponse(status: 200, body: Fixtures.data("antigravity/load-code-assist.json"))
+                }
+                return HTTPResponse(status: 200, body: Fixtures.data("antigravity/quota-summary.json"))
+            }
+            let p = await AntigravityCollector(processDiscoverer: { _ in [] }, credentialReader: { _ in live },
+                                               usageRunner: { _ in runs.hit(); return agyData }, cliMemo: .init())
+                .collect(context(installedHome, now: now, http: http))
+            t.check(!p.limits.isEmpty, "direct read answered")
+            t.equal(runs.count, 0, "direct answer → agy not run")
+
+            let bare = Fixtures.tempHome("ag-cli-bare")
+            _ = await AntigravityCollector(processDiscoverer: { _ in [] }, credentialReader: { _ in expired },
+                                           usageRunner: { _ in runs.hit(); return agyData }, cliMemo: .init())
+                .collect(context(bare, now: now, http: noNetwork))
+            t.equal(runs.count, 0, "not installed → agy not run")
+        }
     }
 }

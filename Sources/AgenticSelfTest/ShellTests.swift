@@ -17,6 +17,8 @@ enum ShellTests {
         resolveEnvironment(t)
         await blocking(t)
         redaction(t)
+        jwtExpiry(t)
+        await credentialHosts(t)
         await codexGroup(t)
     }
 
@@ -311,6 +313,65 @@ enum ShellTests {
         }
         let words = "access token has expired, please sign in again"
         t.equal(Sanitize.redactSecrets(words), words, "plain words survive")
+    }
+
+    // MARK: JWT expiry and the credential host allowlist
+
+    static func jwtExpiry(_ t: TestRun) {
+        func jwt(_ payload: String) -> String {
+            let b64 = Data(payload.utf8).base64EncodedString()
+                .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+                .replacingOccurrences(of: "=", with: "")
+            return "eyJhbGciOiJub25lIn0.\(b64).c2lnbmF0dXJl"
+        }
+        t.equal(Sanitize.jwtExpiryMs(jwt(#"{"sub":"synthetic","exp":1900000000}"#)), 1_900_000_000_000, "exp seconds → ms")
+        t.equal(Sanitize.jwtExpiryMs(jwt(#"{"sub":"synthetic"}"#)), 0, "no exp → 0")
+        t.equal(Sanitize.jwtExpiryMs("not-a-jwt"), 0, "garbage → 0")
+        t.equal(Sanitize.jwtExpiryMs("a.%%%.c"), 0, "bad base64 → 0")
+        // A payload whose base64 needs padding and uses the URL-safe alphabet.
+        t.equal(Sanitize.jwtExpiryMs(jwt(#"{"exp":1900000001,"n":"??>>"}"#)), 1_900_000_001_000, "url-safe, unpadded payload")
+    }
+
+    static func credentialHosts(_ t: TestRun) async {
+        for url in ["https://chatgpt.com/backend-api/wham/usage", "https://cli-chat-proxy.grok.com/v1/billing?format=credits",
+                    "https://opencode.ai/zen/go/v1/usage", "https://OpenRouter.ai/api/v1/key",
+                    "https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist"] {
+            t.check(UsageHosts.isAllowed(url), "allowed: \(url)")
+        }
+        for url in ["http://chatgpt.com/backend-api/wham/usage", "https://chatgpt.com.example.invalid/x",
+                    "https://evil.example.invalid/opencode.ai", "https://user@opencode.ai/x",
+                    "https://opencode.ai:8443/x", "https://sub.opencode.ai/x", "not a url"] {
+            t.check(!UsageHosts.isAllowed(url), "refused: \(url)")
+        }
+
+        let reached = ShellCalls()
+        let stub = HTTPClient(get: { url, _ in reached.add(url); return HTTPResponse(status: 200, body: Data("{}".utf8)) },
+                              post: { url, _, _ in reached.add(url); return HTTPResponse(status: 200, body: Data("{}".utf8)) })
+        let ctx = CollectorContext(home: Fixtures.tempHome("hosts"), environment: [:], http: stub)
+        do {
+            _ = try await ctx.httpClient.get("https://evil.example.invalid/usage", ["Authorization": "Bearer synthetic"])
+            t.check(false, "credentialed GET to an unknown host must throw")
+        } catch let e as HTTPError {
+            t.check(e.description.contains("evil.example.invalid") && !e.description.contains("synthetic"), "hostNotAllowed names the host only")
+        } catch { t.check(false, "unexpected error \(error)") }
+        do {
+            _ = try await ctx.httpClient.post?("https://evil.example.invalid/q", ["authorization": "Bearer synthetic"], Data())
+            t.check(false, "credentialed POST to an unknown host must throw")
+        } catch { t.check(error is HTTPError, "POST refused") }
+        t.check(reached.all.isEmpty, "the refused requests never reached the transport")
+
+        let ok = try? await ctx.httpClient.get("https://opencode.ai/zen/go/v1/usage", ["Authorization": "Bearer synthetic"])
+        t.equal(ok?.status, 200, "allowed host passes")
+        let anon = try? await ctx.httpClient.get("https://example.invalid/public", [:])
+        t.equal(anon?.status, 200, "requests without credentials are not restricted")
+        t.equal(reached.all.count, 2)
+    }
+
+    final class ShellCalls: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [String] = []
+        func add(_ url: String) { lock.withLock { items.append(url) } }
+        var all: [String] { lock.withLock { items } }
     }
 
     // MARK: Codex app-server process group

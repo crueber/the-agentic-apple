@@ -5,10 +5,13 @@ enum OpenCodeTests {
     /// A fixed "now" so "today" is deterministic.
     static let now = Date(timeIntervalSince1970: 1_794_931_200)  // 2026-11-17 mid-day UTC
 
+    /// Every context gets this unless a test injects its own: the direct path never reaches the network.
+    static let offline = HTTPClient { _, _ in throw HTTPError.transport("offline") }
+
     static func context(home: URL, opencode: String = "", env: [String: String] = [:],
-                        searchPath: [String] = ["/usr/bin", "/bin"]) -> CollectorContext {
+                        searchPath: [String] = ["/usr/bin", "/bin"], http: HTTPClient? = nil) -> CollectorContext {
         CollectorContext(home: home, environment: env, searchPath: searchPath,
-                         opencodeCommand: opencode, now: now)
+                         opencodeCommand: opencode, now: now, http: http ?? offline)
     }
 
     /// A fake `opencode` that prints a fixture for `api …` and logs its argv.
@@ -55,6 +58,7 @@ enum OpenCodeTests {
     static func run(_ t: TestRun) async {
         t.suite("OpenCode")
         let c = OpenCodeCollector()
+        await direct(t)
 
         // Full Go answer (the reference test-collect.js case, extended).
         do {
@@ -192,6 +196,169 @@ enum OpenCodeTests {
             let p = await c.collect(context(home: home, opencode: fake(home, fixture: "limits.json").bin))
             t.equal(p.activity, Activity.empty)
             t.equal(p.error, "")
+        }
+    }
+}
+
+// MARK: - Direct upstream calls (OpenCodeDirect.swift)
+
+extension OpenCodeTests {
+    final class Requests: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [(String, [String: String])] = []
+        func add(_ url: String, _ headers: [String: String]) { lock.withLock { items.append((url, headers)) } }
+        var all: [(String, [String: String])] { lock.withLock { items } }
+    }
+
+    /// An OpenCode 2 store with one active `opencode` credential row (synthetic values).
+    static func credentialDB(_ home: URL, expires: Double, server: String = "https://opencode.ai/console",
+                             integration: String = "opencode", orgID: String = "org_demo") {
+        let dir = home.appendingPathComponent(".local/share/opencode")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let value = #"{"type":"oauth","methodID":"device","refresh":"synthetic-refresh","access":"synthetic-access","expires":\#(Int64(expires)),"metadata":{"server":"\#(server)","accountID":"acc_demo","email":"someone@example.com","orgID":"\#(orgID)","orgName":"demo <team>"}}"#
+        let sql = """
+            CREATE TABLE credential (id text PRIMARY KEY, integration_id text NOT NULL, label text, value text NOT NULL, connector_id text, method_id text, active integer, time_created integer, time_updated integer);
+            INSERT INTO credential VALUES ('c0','openrouter','OpenRouter','{"type":"key","key":"synthetic-or"}',NULL,NULL,NULL,0,0);
+            INSERT INTO credential VALUES ('c1','\(integration)','OpenCode','\(value)',NULL,NULL,1,0,0);
+            """
+        _ = Shell.run("/usr/bin/sqlite3", [dir.appendingPathComponent("opencode.db").path], input: Data(sql.utf8), timeout: 10)
+    }
+
+    static func upstream(_ requests: Requests, usage: String = "opencode/go-usage.json", usageStatus: Int = 200,
+                         budgetsStatus: Int = 200) -> HTTPClient {
+        HTTPClient { url, headers in
+            requests.add(url, headers)
+            if url == OpenCodeCollector.goUsageEndpoint {
+                return HTTPResponse(status: usageStatus, body: Fixtures.data(usage))
+            }
+            if url.hasSuffix("/api/policies/current-budgets") {
+                return HTTPResponse(status: budgetsStatus, body: Fixtures.data("opencode/budgets.json"))
+            }
+            return HTTPResponse(status: 404, body: Data())
+        }
+    }
+
+    static func direct(_ t: TestRun) async {
+        let c = OpenCodeCollector()
+        let validUntil = now.timeIntervalSince1970 * 1000 + 3_600_000
+
+        // Direct answer: no opencode process, same rows as `opencode api` for the same numbers.
+        do {
+            let home = Fixtures.tempHome("oc-direct")
+            credentialDB(home, expires: validUntil)
+            let (bin, log) = fake(home, fixture: "limits.json")
+            let requests = Requests()
+            let p = await c.collect(context(home: home, opencode: bin, http: upstream(requests)))
+            t.check(calls(log).isEmpty, "direct answer → opencode never runs")
+            t.equal(p.source, "opencode-direct")
+            t.equal(p.error, "")
+            t.equal(p.status, "Go")
+            t.equal(p.tier, "demo \u{2039}team\u{203A}", "workspace from the credential's orgName, sanitised")
+            t.equal(requests.all.map(\.0), [OpenCodeCollector.goUsageEndpoint, "https://opencode.ai/console/api/policies/current-budgets"])
+            if requests.all.count == 2 {
+                t.equal(requests.all[0].1["Authorization"], "Bearer synthetic-access")
+                t.equal(requests.all[0].1["x-opencode-org-id"], "org_demo")
+                t.equal(requests.all[1].1["x-org-id"], "org_demo")
+            }
+
+            let cliHome = Fixtures.tempHome("oc-direct-parity")
+            let (cliBin, _) = fake(cliHome, fixture: "limits.json")
+            let viaCLI = await c.collect(context(home: cliHome, opencode: cliBin))
+            t.equal(viaCLI.source, "opencode-api")
+            t.equal(p.limits.map(\.key), viaCLI.limits.map(\.key), "parity: keys")
+            t.equal(p.limits.map(\.label), viaCLI.limits.map(\.label), "parity: labels")
+            t.equal(p.limits.map(\.short), viaCLI.limits.map(\.short), "parity: shorts")
+            t.equal(p.limits.map(\.percent), viaCLI.limits.map(\.percent), "parity: percents (clamped)")
+            t.equal(p.limits.map(\.limited), viaCLI.limits.map(\.limited), "parity: rate-limited → limited")
+            t.equal(p.limits.map(\.resetsAt), viaCLI.limits.map(\.resetsAt), "parity: ISO resets → same ms")
+            t.equal(p.tier, viaCLI.tier, "parity: workspace")
+            t.equal(p.budgets.map(\.label), viaCLI.budgets.map(\.label), "parity: budgets")
+            t.equal(p.budgets.map(\.percent), viaCLI.budgets.map(\.percent))
+        }
+
+        // Budgets unavailable (403) is not a failure: limits still come direct.
+        do {
+            let home = Fixtures.tempHome("oc-direct-nobudget")
+            credentialDB(home, expires: validUntil)
+            let p = await c.collect(context(home: home, opencode: "/nonexistent", http: upstream(Requests(), budgetsStatus: 403)))
+            t.equal(p.source, "opencode-direct")
+            t.equal(p.limits.count, 3)
+            t.equal(p.budgets.count, 0)
+        }
+
+        // Expired sign-in: no request, opencode runs (and may renew its own sign-in).
+        do {
+            let home = Fixtures.tempHome("oc-direct-expired")
+            credentialDB(home, expires: now.timeIntervalSince1970 * 1000 - 1000)
+            let (bin, log) = fake(home, fixture: "limits.json")
+            let requests = Requests()
+            let p = await c.collect(context(home: home, opencode: bin, http: upstream(requests)))
+            t.check(requests.all.isEmpty, "expired → no direct request")
+            t.check(!calls(log).isEmpty, "expired → opencode api")
+            t.equal(p.source, "opencode-api")
+        }
+
+        // Refused or blocked (403 from Cloudflare, 401) → opencode api.
+        for status in [401, 403, 429] {
+            let home = Fixtures.tempHome("oc-direct-\(status)")
+            credentialDB(home, expires: validUntil)
+            let (bin, log) = fake(home, fixture: "limits.json")
+            let p = await c.collect(context(home: home, opencode: bin, http: upstream(Requests(), usageStatus: status)))
+            t.check(!calls(log).isEmpty, "\(status) → opencode api")
+            t.equal(p.source, "opencode-api", "\(status): CLI answered")
+            t.equal(p.limits.count, 3)
+        }
+
+        // A 200 without `usage` is an unknown shape → opencode api, never an empty meter.
+        do {
+            let home = Fixtures.tempHome("oc-direct-shape")
+            credentialDB(home, expires: validUntil)
+            let (bin, _) = fake(home, fixture: "limits.json")
+            let p = await c.collect(context(home: home, opencode: bin, http: upstream(Requests(), usage: "opencode/budgets.json")))
+            t.equal(p.source, "opencode-api")
+        }
+
+        // A console server other than opencode.ai never receives the token.
+        do {
+            let home = Fixtures.tempHome("oc-direct-server")
+            credentialDB(home, expires: validUntil, server: "https://console.example.invalid")
+            let (bin, _) = fake(home, fixture: "limits.json")
+            let requests = Requests()
+            let p = await c.collect(context(home: home, opencode: bin, http: upstream(requests)))
+            t.check(requests.all.isEmpty, "foreign server → no request at all")
+            t.equal(p.source, "opencode-api")
+        }
+
+        // No workspace id (OpenCode itself answers nothing then) → no request.
+        do {
+            let home = Fixtures.tempHome("oc-direct-noorg")
+            credentialDB(home, expires: validUntil, orgID: "")
+            let (bin, _) = fake(home, fixture: "limits.json")
+            let requests = Requests()
+            let p = await c.collect(context(home: home, opencode: bin, http: upstream(requests)))
+            t.check(requests.all.isEmpty, "no orgID → no direct request")
+            t.equal(p.source, "opencode-api")
+        }
+
+        // The old console host means OpenCode's default server, as OpenCode itself rewrites it.
+        do {
+            let home = Fixtures.tempHome("oc-direct-oldhost")
+            credentialDB(home, expires: validUntil, server: "https://console.opencode.ai")
+            let requests = Requests()
+            let p = await c.collect(context(home: home, opencode: "/nonexistent", http: upstream(requests)))
+            t.equal(p.source, "opencode-direct")
+            t.equal(requests.all.last?.0, "https://opencode.ai/console/api/policies/current-budgets")
+        }
+
+        // No active opencode credential (only other integrations) → opencode api.
+        do {
+            let home = Fixtures.tempHome("oc-direct-none")
+            credentialDB(home, expires: validUntil, integration: "anthropic")
+            let (bin, _) = fake(home, fixture: "limits.json")
+            let requests = Requests()
+            let p = await c.collect(context(home: home, opencode: bin, http: upstream(requests)))
+            t.check(requests.all.isEmpty, "no opencode credential → no request")
+            t.equal(p.source, "opencode-api")
         }
     }
 }

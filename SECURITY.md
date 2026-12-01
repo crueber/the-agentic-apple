@@ -116,18 +116,20 @@ a manual check only reports the new version.
 | Agent | Read | Never read |
 | --- | --- | --- |
 | OpenRouter | a management key from `OPENROUTER_MANAGEMENT_KEY`, else the app's own Keychain item `com.crueber.agentic-apple.openrouter-management-key` (via `/usr/bin/security`); without one, `OPENROUTER_API_KEY`; the configured auth file or `OPENROUTER_AUTH_FILE`; OpenCode's `auth.json`; the output of `opencode auth export` | the full key label (only a key's `name`, or four trailing characters, are shown) |
-| OpenCode | the local API through `opencode api --standalone GET /api/experimental/usage/limits` (or an already-running OpenCode service); `opencode.db` through `/usr/bin/sqlite3 -readonly`, selecting only message counts and token sums | message text |
-| Grok | `~/.grok/logs/unified.jsonl` (the billing snapshot line); `~/.grok/sessions/**/usage.json` (numeric ledgers); Grok Bot's small cached `*.blob` JSON (≤ 64 KB) | `~/.grok/auth.json`, prompts, responses, Grok Bot's session or cookies |
-| Codex | `~/.codex/auth.json`, parsed only for `auth_mode` and whether an API key field is non-empty; `cli_auth_credentials_store` in `~/.codex/config.toml`; the app-server's rate-limit answer | any token value |
+| OpenCode | the active `opencode` sign-in in `opencode.db`'s `credential` table (access token or key, expiry, console server, workspace id and name), through `/usr/bin/sqlite3 -readonly`; otherwise the local API through `opencode api --standalone GET /api/experimental/usage/limits` (or an already-running OpenCode service); `opencode.db` message counts and token sums | message text, other integrations' credentials, the renewal token's use |
+| Grok | `~/.grok/auth.json`'s `https://auth.x.ai` entry: `key`, `expires_at` and `user_id` only; `~/.grok/logs/unified.jsonl` (the billing snapshot line and its `ver`); `~/.grok/sessions/**/usage.json` (numeric ledgers); Grok Bot's small cached `*.blob` JSON (≤ 64 KB) | the email, name and other profile fields, prompts, responses, Grok Bot's session or cookies |
+| Codex | `~/.codex/auth.json`: `auth_mode`, whether an API key field is non-empty, and the ChatGPT `access_token` and `account_id` for the direct request (only when the store is the file, the sign-in is ChatGPT and the token's `exp` has not passed); `cli_auth_credentials_store` in `~/.codex/config.toml`; otherwise the app-server's rate-limit answer | the refresh token's use, Codex's Keychain item |
 | Claude | the Keychain item `Claude Code-credentials` (via `/usr/bin/security`) or `~/.claude/.credentials.json`; the tier in `~/.claude.json`; today's transcripts under `~/.claude/projects/**/*.jsonl` | — (transcripts are parsed in memory; only counts and id hashes are kept) |
-| Antigravity | running Antigravity `language_server_macos*` loopback Connect-RPC (`127.0.0.1`, `GetUserStatus` / `RetrieveUserQuotaSummary` / `GetCommandModelConfigs`); when not running and Antigravity is installed, the Keychain item `gemini` / `antigravity` (via `/usr/bin/security`), the CLI's `antigravity-oauth-token` or `oauth_creds.json` under `~/.gemini/antigravity*` | conversation files, prompts, responses, refresh token values |
+| Antigravity | running Antigravity `language_server_macos*` loopback Connect-RPC (`127.0.0.1`, `GetUserStatus` / `RetrieveUserQuotaSummary` / `GetCommandModelConfigs`); when not running and Antigravity is installed, the Keychain item `gemini` / `antigravity` (via `/usr/bin/security`), the CLI's `antigravity-oauth-token` or `oauth_creds.json` under `~/.gemini/antigravity*`; when that sign-in has lapsed, the answer of `agy -p /usage --output-format json` | conversation files, prompts, responses, refresh token values |
 
 No prompt text, response text or session content is stored or displayed.
 
 ## Credentials
 
 - **Read-only.** Keys and tokens are read at request time, held in memory for
-  that request, and dropped. The app never refreshes Claude's OAuth token,
+  that request, and dropped. The app never refreshes any agent's sign-in
+  (Claude, Codex, Grok and OpenCode use each renewal token once, so a refresh
+  here would sign the agent out; Antigravity's is left to Antigravity too),
   never writes any credential back, and never stores one in its cache, its
   defaults domain or a log. The one credential the app writes is the
   OpenRouter management key you paste into Settings, and only to the Keychain
@@ -137,10 +139,18 @@ No prompt text, response text or session content is stored or displayed.
   credential to the app over a pipe.
 - **Header only.** The OpenRouter key is sent only in an HTTPS
   `Authorization` header to `openrouter.ai`; Claude's access token only in one
-  to `api.anthropic.com`; Antigravity's OAuth access token (fallback only) only
-  in one to `daily-cloudcode-pa.googleapis.com`; Antigravity's ephemeral local
-  CSRF nonce only in `X-Codeium-Csrf-Token` to `127.0.0.1`. Error text from
-  OpenRouter is scrubbed of the key before it is displayed.
+  to `api.anthropic.com`; Codex's access token (and `ChatGPT-Account-Id`) only
+  in one to `chatgpt.com`; Grok's key only in one to `cli-chat-proxy.grok.com`;
+  OpenCode's sign-in only in one to `opencode.ai`; Antigravity's OAuth access
+  token (fallback only) only in one to `daily-cloudcode-pa.googleapis.com`;
+  Antigravity's ephemeral local CSRF nonce only in `X-Codeium-Csrf-Token` to
+  `127.0.0.1`. Every collector request carrying an `Authorization` header is
+  checked against an exact-host allowlist (`UsageHosts`: `openrouter.ai`,
+  `api.anthropic.com`, `chatgpt.com`, `cli-chat-proxy.grok.com`, `opencode.ai`,
+  `cloudcode-pa.googleapis.com`, `daily-cloudcode-pa.googleapis.com`; HTTPS,
+  default port, no user info) and refused before sending otherwise, so a URL
+  read from a file (OpenCode's console server) cannot take a token elsewhere.
+  Error text from OpenRouter is scrubbed of the key before it is displayed.
 - **OpenRouter management key.** Optional; pasted into **Settings → Advanced**
   (a secure field) or exported as `OPENROUTER_MANAGEMENT_KEY`. **Save** trims
   it, accepts only letters, digits and `-_.~+/=:` (so it is always one token
@@ -178,7 +188,7 @@ No prompt text, response text or session content is stored or displayed.
 
 ## Network access
 
-The app makes requests of its own to four destinations (plus local loopback):
+The app makes requests of its own to these destinations (plus local loopback):
 
 - OpenRouter:
   - `GET https://openrouter.ai/api/v1/key`
@@ -194,6 +204,13 @@ The app makes requests of its own to four destinations (plus local loopback):
     (`{"metrics":["<cost metric>"],"granularity":"month","time_range":{…}}`,
     under 16 KB). POSTs follow the same rules as GETs.
 - Anthropic: `GET https://api.anthropic.com/api/oauth/usage`
+- OpenAI (Codex, while its saved ChatGPT sign-in is valid):
+  `GET https://chatgpt.com/backend-api/wham/usage`
+- xAI (Grok, while its saved sign-in is valid):
+  `GET https://cli-chat-proxy.grok.com/v1/billing?format=credits`
+- OpenCode (while its saved sign-in is valid):
+  `GET https://opencode.ai/zen/go/v1/usage` and
+  `GET https://opencode.ai/console/api/policies/current-budgets`
 - Google Antigravity:
   - primary (when running): loopback Connect-RPC (`127.0.0.1:<port>` only;
     self-signed TLS trusted strictly for `127.0.0.1`, 5 s timeout, 1 MB cap) to
@@ -212,8 +229,8 @@ response cap. The update requests are HTTPS only, follow redirects only to
 identifiers beyond a generic `User-Agent` (`TheAgenticApple-Updater`), and are
 size-capped (4 KB signature, 64 MB disk image).
 
-`opencode` (its local API, its standalone server, `auth export`) and the Codex
-app-server make their own requests under their own credentials when the app
+`opencode` (its local API, its standalone server, `auth export`), the Codex
+app-server and `agy` make their own requests under their own credentials when the app
 starts them. There is no telemetry and no analytics; the update check sends
 nothing about you or your agents.
 
@@ -230,8 +247,9 @@ nothing about you or your agents.
 | `/usr/bin/security` | `-i`, with `delete-generic-password …` and `add-generic-password -U … -w <key>` on stdin | when you click **Save** |
 | `/usr/bin/security` | `delete-generic-password -s … -a default` | when you click **Remove** |
 | `/usr/bin/sqlite3` | `-readonly -json -cmd ".timeout 2000" <opencode.db> <fixed query>` | each refresh, when OpenCode's store exists |
-| `opencode` | `api --standalone GET /api/experimental/usage/limits`; only if that fails, `service status` and, when the background service is already running, `api GET …`; `auth export openrouter`, `auth export` | each refresh |
-| `codex` | `-s read-only -a on-request app-server` | each refresh, when Codex is signed in to a plan; shut down after it answers |
+| `opencode` | `api --standalone GET /api/experimental/usage/limits`; only if that fails, `service status` and, when the background service is already running, `api GET …`; `auth export openrouter`, `auth export` | when OpenCode's direct request can't be used (no valid saved sign-in, or it failed); `auth export` when OpenRouter needs a key |
+| `codex` | `-s read-only -a on-request app-server` | when Codex is signed in to a plan and the direct request can't be used (Keychain store, expired token, refusal); shut down after it answers |
+| `agy` | `-p /usage --output-format json --print-timeout 20s`, in an empty folder under the temporary directory | when Antigravity is installed, no language server answered and its saved sign-in has lapsed but is renewable (*Limits paused*); never for a missing or refused sign-in; at most once every 10 minutes; a client command (no model turn); 30 s timeout; each run adds one log file under `agy`'s own log folder |
 | `mise` | `which codex` with `MISE_OFFLINE=1` | when no real `codex` is on the search path |
 | `/usr/bin/hdiutil` | `attach -readonly -nobrowse -noautoopen` and `detach` of the downloaded disk image, only after its signature has verified | during an update |
 | `/usr/bin/codesign` | `--verify --deep --strict` on the mounted app, then `--verify` on the staged copy | during an update |

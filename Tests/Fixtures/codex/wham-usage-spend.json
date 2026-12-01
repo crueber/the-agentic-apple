@@ -1,0 +1,4 @@
+{"plan_type":"team",
+ "rate_limit":{"allowed":true,"limit_reached":false,"primary_window":null,"secondary_window":null},
+ "additional_rate_limits":null,
+ "spend_control":{"reached":false,"individual_limit":{"source":"workspace","limit":"200","used":"50","remaining":"150","used_percent":25,"remaining_percent":75,"reset_after_seconds":561600,"reset_at":1795478400}}}

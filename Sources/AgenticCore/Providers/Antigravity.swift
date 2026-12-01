@@ -172,13 +172,19 @@ public struct AntigravityCollector: ProviderCollector {
     public let processDiscoverer: ProcessDiscoverer
     public let loopbackPost: LoopbackPost
     public let credentialReader: CredentialReader
+    public let usageRunner: UsageRunner
+    public let cliMemo: CLIMemo
 
     public init(processDiscoverer: @escaping ProcessDiscoverer = AntigravityCollector.defaultProcessDiscoverer,
                 loopbackPost: @escaping LoopbackPost = AntigravityCollector.liveLoopbackPost,
-                credentialReader: @escaping CredentialReader = AntigravityCollector.defaultCredentialReader()) {
+                credentialReader: @escaping CredentialReader = AntigravityCollector.defaultCredentialReader(),
+                usageRunner: @escaping UsageRunner = AntigravityCollector.defaultUsageRunner,
+                cliMemo: CLIMemo = .shared) {
         self.processDiscoverer = processDiscoverer
         self.loopbackPost = loopbackPost
         self.credentialReader = credentialReader
+        self.usageRunner = usageRunner
+        self.cliMemo = cliMemo
     }
 
     public var id: ProviderID { .antigravity }
@@ -207,6 +213,24 @@ public struct AntigravityCollector: ProviderCollector {
             provider.source = "antigravity-oauth (\(creds.source))"
             provider = await probeCloud(provider, creds: creds, context: context)
             provider.available = !provider.limits.isEmpty || !provider.tier.isEmpty
+            if !provider.limits.isEmpty { return provider }
+            // 3. Only a lapsed sign-in Antigravity can renew itself (never a missing or
+            //    refused one, which could start a login): ask `agy`, at most every 10 min.
+            if installed, provider.status == Self.pausedStatus,
+               let viaCLI = await usageFromCLI(context, tier: provider.tier) {
+                // Running `agy` may have renewed the sign-in: read it again, so the
+                // plan and the direct numbers come back as soon as possible.
+                if let renewed = await Blocking.run({ reader(context) }),
+                   renewed.accessToken != creds.accessToken {
+                    var again = Provider(id: .antigravity, source: "antigravity-oauth (\(renewed.source))")
+                    again = await probeCloud(again, creds: renewed, context: context)
+                    if !again.limits.isEmpty {
+                        again.available = true
+                        return again
+                    }
+                }
+                return viaCLI
+            }
             return provider
         }
 
@@ -558,7 +582,7 @@ public struct AntigravityCollector: ProviderCollector {
         if creds.expiresAt > 0 && creds.expiresAt <= context.nowMs {
             // Never refresh: only Antigravity mints a new token.
             if creds.hasRefreshToken {
-                provider.status = "Limits paused"
+                provider.status = Self.pausedStatus
                 provider.hint = Self.pausedHelp
             } else {
                 provider.status = "Sign-in expired"
@@ -726,6 +750,8 @@ public struct AntigravityCollector: ProviderCollector {
     /// Parse remaining/used percentage from a quota object.
     /// Antigravity reports `remainingFraction` (0…1 where 1 = 0% used, 0 = 100% used).
     public static func usedPercent(from quota: [String: Any]) -> (percent: Double, limited: Bool)? {
+        // A disabled bucket cannot be used at all: nothing remains, whatever its fraction says.
+        if (quota["disabled"] as? Bool) == true { return (100, true) }
         let exhausted = (quota["isExhausted"] as? Bool) == true
         if let remaining = Sanitize.number(quota["remainingFraction"]), remaining >= 0 {
             let clamped = Sanitize.clamp(remaining, 0, 1)

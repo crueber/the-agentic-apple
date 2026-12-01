@@ -1,10 +1,11 @@
 import Foundation
 
-/// Codex collector: a port of the RPC half of Omarchy's
-/// `omarchy-agent-usage-codex` plus the reference plugin's `collectCodex`
-/// mapping. Limits and the plan come from the Codex app-server:
-/// `codex -s read-only -a on-request app-server`, JSON-RPC lines on stdio,
-/// `initialize` → `initialized` → `account/rateLimits/read`.
+/// Codex collector. Direct first: `GET chatgpt.com/backend-api/wham/usage`
+/// with the saved ChatGPT sign-in (`CodexDirect.swift`). Otherwise a port of
+/// the RPC half of Omarchy's `omarchy-agent-usage-codex` plus the reference
+/// plugin's `collectCodex` mapping: limits and the plan come from the Codex
+/// app-server, `codex -s read-only -a on-request app-server`, JSON-RPC lines
+/// on stdio, `initialize` → `initialized` → `account/rateLimits/read`.
 public struct CodexCollector: ProviderCollector {
     static let authHelp = "Run `codex login` to authenticate."
     static let apiKeyHelp = "Signed in with an API key, which has no plan limits."
@@ -29,6 +30,8 @@ public struct CodexCollector: ProviderCollector {
     public var id: ProviderID { .codex }
 
     public func collect(_ context: CollectorContext) async -> Provider {
+        // Direct first (CodexDirect.swift); the app-server when that does not apply or fails.
+        if let direct = await Self.collectDirect(context) { return direct }
         let requestTimeout = self.requestTimeout, accountTimeout = self.accountTimeout
         // The exchange blocks; keep it off the cooperative pool.
         return await withCheckedContinuation { continuation in
@@ -202,7 +205,7 @@ public struct CodexCollector: ProviderCollector {
         return env
     }
 
-    // MARK: - Credentials (never reads or keeps a token value)
+    // MARK: - Credentials (the app-server path never reads a token value; CodexDirect does, read-only)
 
     static func codexHome(_ context: CollectorContext) -> URL {
         if let h = context.environment["CODEX_HOME"], !h.isEmpty {

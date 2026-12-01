@@ -36,8 +36,12 @@ from Omarchy's `omarchy-agent-usage-claude` / `omarchy-agent-usage-codex`
     `OpenRouterHistory` (cycle baseline), `Merge`, `Schedule`, `Format`,
     `Summary` (bar text, tooltip, captions), `Cache`.
   - `Providers/` — one collector per agent, plus `Collector` (runs all six
-    concurrently), `Shell` (process runner, `SearchPath`), `HTTP`, `Sanitize`.
+    concurrently), `Shell` (process runner, `SearchPath`), `HTTP`
+    (`HTTPClient`, `UsageHosts` credential allowlist), `Sanitize`.
     Each provider file's header documents its sources, paths and endpoints.
+    `CodexDirect`, `GrokDirect`, `OpenCodeDirect` are the direct-first
+    HTTPS paths (saved sign-in, never renewed); `AntigravityCLI` is
+    Antigravity's `agy -p /usage` fallback.
     `OpenRouterAccount` is OpenRouter's management-key (account-wide) mode.
   - `Update/` — the updater, AppKit-free: `UpdateFeed` (GitHub
     `releases/latest`, asset names, caps, `UpdatePolicy` host allowlist),
@@ -99,7 +103,7 @@ launches) is the previous N months' average, N =
 `Meters.accountBaseline` averages the most recent min(N, known) of
 `CycleHistory.completed` (up to 12; old `previous`/`older` caches migrate). The month window is a meter against that
 baseline (percent may exceed 100; yellow when over), the bar draws credits
-left plus that one meter. `HTTPClient.post` exists only for analytics.
+left plus that one meter. `HTTPClient.post` is used by analytics and Antigravity's Cloud Code calls.
 `limits` holds `credits` (a value row: `Limit.amount` = credits left), then
 up to 12 `key-<hash8>` rows ranked by `usage_monthly` (zero left out; a limited
 key is a meter, an unlimited one a value row with `amount` = monthly spend).
@@ -113,11 +117,11 @@ bar shows only `Meters.barDollarsText` (credits left, else monthly spend).
 | Provider | Source |
 | --- | --- |
 | OpenRouter | Management key first: `OPENROUTER_MANAGEMENT_KEY` → Keychain `com.crueber.agentic-apple.openrouter-management-key` / `default` via `/usr/bin/security … -w` (once per process); then `GET /api/v1/keys?offset=N` (≤ 10 pages of 100) and `/api/v1/credits`, no fallback on failure; at most monthly `GET /api/v1/analytics/meta` + `POST /api/v1/analytics/query` for the two-month baseline. Otherwise `OPENROUTER_API_KEY` → `authFile` / `OPENROUTER_AUTH_FILE` → `$XDG_DATA_HOME` or `~/.local/share/opencode/auth.json` → `opencode auth export [openrouter]`; then `GET /api/v1/key`, `/api/v1/credits` |
-| OpenCode | `opencode api --standalone GET /api/experimental/usage/limits` (private server, nothing left running); only if that fails and `opencode service status` prints a URL, `opencode api GET …` against the already-running service (plain `api` would auto-start it — never do that); activity from `opencode.db` via `/usr/bin/sqlite3 -readonly -json` |
-| Grok | last `billing: fetched credits config` line of `~/.grok/logs/unified.jsonl`; `sessions/*/*/usage.json`; Grok Bot `*.blob` under `~/Library/Application Support/Grok Bot/sand-client-persistence`, then `~/.config/Grok Bot/…` (Grok Bot alone is enough: no CLI snapshot → Bot meter only, tier from `grokPlanLabel`) |
-| Codex | `codex -s read-only -a on-request app-server`: `initialize` → `initialized` → `account/rateLimits/read` (`rateLimitsByLimitId`, else legacy `rateLimits`), `account/read` only for the plan |
+| OpenCode | Direct first (`OpenCodeDirect.swift`): the active `opencode` row of `opencode.db`'s `credential` table (`value.{access|key, expires, metadata.{server, orgID, orgName}}`, via `sqlite3 -readonly -json`) → `GET https://opencode.ai/zen/go/v1/usage` (`x-opencode-org-id`) and `{server}/api/policies/current-budgets` (`x-org-id`), mapped into the route's `{workspace, go, budgets}` and the shared `apply`; otherwise `opencode api --standalone GET /api/experimental/usage/limits` (private server, nothing left running); only if that fails and `opencode service status` prints a URL, `opencode api GET …` against the already-running service (plain `api` would auto-start it — never do that); activity from `opencode.db` via `/usr/bin/sqlite3 -readonly -json` |
+| Grok | Direct first (`GrokDirect.swift`): `~/.grok/auth.json`'s `https://auth.x.ai` entry (`key`, `expires_at`, `user_id`) → `GET https://cli-chat-proxy.grok.com/v1/billing?format=credits` (`X-XAI-Token-Auth: xai-grok-cli`, `x-userid`, `x-grok-client-version` from the log line's `ver`), whose `config` is the log line's `ctx.config` (same `parseConfig`; the answer names no plan, so `subscriptionTier` comes from the newest log line); otherwise the last `billing: fetched credits config` line of `~/.grok/logs/unified.jsonl`; `sessions/*/*/usage.json`; Grok Bot `*.blob` under `~/Library/Application Support/Grok Bot/sand-client-persistence`, then `~/.config/Grok Bot/…` (Grok Bot alone is enough: no CLI snapshot → Bot meter only, tier from `grokPlanLabel`) |
+| Codex | Direct first (`CodexDirect.swift`): `auth.json` `tokens.{access_token, account_id}` (file store, ChatGPT sign-in, no `CODEX_ACCESS_TOKEN`, JWT `exp` > now + 60 s) → `GET https://chatgpt.com/backend-api/wham/usage` (`ChatGPT-Account-Id`), translated into app-server buckets (`rate_limit` → `codex`, `code_review_rate_limit`, `additional_rate_limits[]`, `spend_control.individual_limit`) and mapped by the same `bucketLimits`/`mapLimits`; otherwise `codex -s read-only -a on-request app-server`: `initialize` → `initialized` → `account/rateLimits/read` (`rateLimitsByLimitId`, else legacy `rateLimits`), `account/read` only for the plan |
 | Claude | Keychain `Claude Code-credentials` via `/usr/bin/security … -w`, and `~/.claude/.credentials.json` (later `expiresAt` wins); `GET https://api.anthropic.com/api/oauth/usage` with `anthropic-beta: oauth-2025-04-20`; activity from `~/.claude/projects/**/*.jsonl` |
-| Antigravity | Running `language_server_macos*` discovered via `/bin/ps` + `libproc` (`PROC_PIDLISTFDS`/`PROC_PIDFDSOCKETINFO`, sockets only) → loopback `127.0.0.1` Connect-RPC `GetUserStatus`, `RetrieveUserQuotaSummary`, `GetCommandModelConfigs`; when not running and installed, read-only Keychain `gemini`/`antigravity` via `/usr/bin/security … -w` (unwrapping `go-keyring-base64:` and hex blobs) or the CLI's `antigravity-oauth-token` / `oauth_creds.json` under `~/.gemini/antigravity*` (`ANTIGRAVITY_HOME` / `antigravityHome`) → `POST https://daily-cloudcode-pa.googleapis.com/v1internal:{loadCodeAssist,retrieveUserQuotaSummary,fetchAvailableModels,retrieveUserQuota}` |
+| Antigravity | Running `language_server_macos*` discovered via `/bin/ps` + `libproc` (`PROC_PIDLISTFDS`/`PROC_PIDFDSOCKETINFO`, sockets only) → loopback `127.0.0.1` Connect-RPC `GetUserStatus`, `RetrieveUserQuotaSummary`, `GetCommandModelConfigs`; when not running and installed, read-only Keychain `gemini`/`antigravity` via `/usr/bin/security … -w` (unwrapping `go-keyring-base64:` and hex blobs) or the CLI's `antigravity-oauth-token` / `oauth_creds.json` under `~/.gemini/antigravity*` (`ANTIGRAVITY_HOME` / `antigravityHome`) → `POST https://daily-cloudcode-pa.googleapis.com/v1internal:{loadCodeAssist,retrieveUserQuotaSummary,fetchAvailableModels,retrieveUserQuota}`; only when that sign-in is lapsed but renewable (*Limits paused*), `agy -p /usage --output-format json` (`AntigravityCLI.swift`: `agy` only, empty temp cwd, 30 s, at most once per 10 min via `CLIMemo`; no model turn; each run adds a log file of agy's own), renamed into Cloud Code's group shape for `limitsFromQuotaSummary`; then the sign-in is re-read in case `agy` renewed it |
 
 Claude windows: `five_hour` → `session`, `seven_day` → `weekly`, the `limits`
 array's model-scoped entries and legacy non-null `seven_day_<model>` buckets →
@@ -133,8 +137,19 @@ Codex windows: general buckets map to `session` / `weekly` / `review` /
 
 1. **Credentials are read-only and transient.** Never refresh, write back,
    cache, log, print or pass on a command line any key or token. OpenRouter's
-   key and Claude's token travel only in an HTTPS `Authorization` header.
-   Codex's token is never read at all — only `auth_mode` and key presence.
+   key, Claude's token, Codex's access token, Grok's key and OpenCode's
+   sign-in travel only in an HTTPS `Authorization` header, and only to a host
+   in `UsageHosts` (enforced by `CollectorContext.httpClient` for every
+   request carrying `Authorization`). Never renew an agent's sign-in: Codex,
+   Claude, Grok and OpenCode rotate single-use refresh tokens, so a renewal
+   here signs the agent out. When a direct read can't be used, fall back to
+   the agent's own tool (app-server, `opencode api`, `agy`), which renews
+   itself. Codex's Keychain item is never read; Grok's `auth.json` only for
+   `key`, `expires_at` and `user_id`. Direct and local paths of one agent must
+   produce identical limit keys, labels and tier (parity tests per suite);
+   the one exception is `agy -p /usage`, which names no plan, so Antigravity
+   keeps the plan from the cloud read when it has one and re-reads the sign-in
+   after `agy` runs. Never start `agy` for a missing or refused sign-in.
    The single exception to "read-only" is the OpenRouter management key the
    user pastes into Settings: `KeychainTool` has `/usr/bin/security -i` create
    the login-Keychain item with the key on **stdin** (never argv; the key is
@@ -157,7 +172,7 @@ Codex windows: general buckets map to `session` / `weekly` / `review` /
    re-sanitises on write and read.
 5. **Bounded everything.** Processes run through `Shell.run` (no shell string,
    timeout, capped output); usage HTTP through `HTTPClient` (HTTPS, no
-   redirects, 15 s, 1 MB). Update downloads go through `UpdateDownloader`
+   redirects, 15 s, 1 MB; credentials only to `UsageHosts`). Update downloads go through `UpdateDownloader`
    (HTTPS, redirects only to `UpdatePolicy.isAllowedDownloadURL` — github.com
    and *.githubusercontent.com — 64 MB DMG / 4 KB signature caps). The updater's
    tools (`hdiutil`, `codesign`, `ditto`) also run through `Shell.run`; the
@@ -274,6 +289,9 @@ neither may ever contain key material or text.
 2. `Providers/<Name>.swift` conforming to `ProviderCollector`, following the
    invariants above (avoid tools like `lsof` that walk vnodes/mounts and trigger
    macOS TCC folder prompts); any new path or variable gets a Settings override.
+   Prefer a direct HTTPS read with the agent's saved sign-in (read-only, never
+   renewed, skipped once expired) ahead of spawning its CLI, add the host to
+   `UsageHosts`, and keep the CLI path as the fallback with a parity test.
 3. Register it in `Collector.all` and `Collector.live`.
 4. Mark: path in `Marks/MarkShapes.swift`, both switches in
    `Marks/ProviderMark.swift`.
