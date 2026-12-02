@@ -124,6 +124,12 @@ a manual check only reports the new version.
 
 No prompt text, response text or session content is stored or displayed.
 
+With **Keep at the left end of the menu bar** (`keepLeftmost`) on, the app
+also reads the level and bounds of on-screen windows
+(`CGWindowListCopyWindowInfo`) about every 30 seconds and after an app
+launches, to see whether another menu bar item sits left of its own. It reads
+no window names or screen contents and needs no Screen Recording permission.
+
 ## Credentials
 
 - **Read-only.** Keys and tokens are read at request time, held in memory for

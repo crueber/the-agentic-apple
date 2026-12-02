@@ -521,7 +521,7 @@ public struct AntigravityCollector: ProviderCollector {
             if fm.fileExists(atPath: dir.path) { return true }
         }
         for app in [context.home.appendingPathComponent("Applications/Antigravity.app"),
-                    URL(fileURLWithPath: "/Applications/Antigravity.app")] {
+                    context.systemApplications.appendingPathComponent("Antigravity.app")] {
             if fm.fileExists(atPath: app.path) { return true }
         }
         if Shell.which("antigravity", searchPath: context.searchPath) != nil

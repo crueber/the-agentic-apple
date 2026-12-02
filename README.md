@@ -764,8 +764,8 @@ The usual editing shortcuts (`⌘C`, `⌘V`, `⌘X`, `⌘A`, `⌘Z`) work in the
 Settings text fields, and `⌘W` closes the window.
 
 Settings are stored in the user defaults domain `com.crueber.agentic-apple`,
-under the same keys as the Omarchy plugin (plus `autoUpdate`, which is this
-app's own). Every change in the window is saved
+under the same keys as the Omarchy plugin (plus `autoUpdate` and
+`keepLeftmost`, which are this app's own). Every change in the window is saved
 and applied at once. You can also script them with `defaults` — quit the app
 first, because it reads the domain only at launch:
 
@@ -809,6 +809,7 @@ Use the types shown: a `show…` key written as a string reads as *shown*.
 | `openrouterAverageMonths` | int | `2` | With an OpenRouter management key: the usage meter compares this month with the average of the last N full months, 1–12; `0` turns the meter off (no meter, no analytics request). The Settings toggle **Usage meter** is simply this value > 0 |
 | `openrouterKeyRows` | int | `3` | With an OpenRouter management key: how many of the keys used most this month the panel lists, 0–12 (0 = none); the bar never shows them |
 | `autoUpdate` | bool | `true` | Check for and install signed updates in the background (see [Updates](#updates)); **Check for Updates…** works either way |
+| `keepLeftmost` | bool | `false` | **Keep at the left end of the menu bar**: when another app adds a menu bar item to the left, the app recreates its own so it is leftmost again (a few seconds after an app launches, otherwise within about 30 seconds; at most four times in ten minutes, and if something else keeps taking the left end it stops trying until the next app launch). Off, the item stays where macOS or your ⌘-drag puts it. The leftmost items are the first macOS hides on a crowded menu bar or one with a notch |
 
 **Launch at login** is managed by macOS (`SMAppService`) and also appears under
 **System Settings → General → Login Items**; toggle it from the app, not with

@@ -72,6 +72,10 @@ final class AppSettings: ObservableObject {
     }
     /// Check for and install signed updates automatically (default on).
     @Published var autoUpdate: Bool { didSet { defaults.set(autoUpdate, forKey: Keys.autoUpdate) } }
+    /// Keep the status item at the left end of the menu bar (default off):
+    /// `StatusItemController` drops the saved position and recreates the item
+    /// when another one appears left of it.
+    @Published var keepLeftmost: Bool { didSet { defaults.set(keepLeftmost, forKey: Keys.keepLeftmost) } }
 
     enum Keys {
         static let barStyle = "barStyle"
@@ -90,6 +94,7 @@ final class AppSettings: ObservableObject {
         static let showActivity = "showActivity"
         static let launchAtLogin = "launchAtLogin"
         static let autoUpdate = "autoUpdate"
+        static let keepLeftmost = "keepLeftmost"
         static let openrouterKeyRows = "openrouterKeyRows"
         static let openrouterAverageMonths = "openrouterAverageMonths"
     }
@@ -124,6 +129,7 @@ final class AppSettings: ObservableObject {
         showActivity = defaults.object(forKey: Keys.showActivity) as? Bool ?? true
         launchAtLogin = defaults.bool(forKey: Keys.launchAtLogin)
         autoUpdate = defaults.object(forKey: Keys.autoUpdate) as? Bool ?? true
+        keepLeftmost = defaults.bool(forKey: Keys.keepLeftmost)
         openrouterKeyRows = s.openrouterKeyRows
         openrouterAverageMonths = s.openrouterAverageMonths
     }

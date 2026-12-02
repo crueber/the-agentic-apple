@@ -33,8 +33,11 @@ enum AntigravityTests {
 
     static func context(_ home: URL, now: Date = Date(), http: HTTPClient? = nil,
                         env: [String: String] = [:], antigravityHome: String = "") -> CollectorContext {
-        CollectorContext(home: home, environment: env, searchPath: [],
-                         antigravityHome: antigravityHome, now: now, http: http)
+        var context = CollectorContext(home: home, environment: env, searchPath: [],
+                                       antigravityHome: antigravityHome, now: now, http: http)
+        // Never this Mac's /Applications: a real Antigravity.app would make every case "installed".
+        context.systemApplications = home.appendingPathComponent("SystemApplications")
+        return context
     }
 
     static func run(_ t: TestRun) async {

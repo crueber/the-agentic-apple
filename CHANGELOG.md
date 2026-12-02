@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.1 — 2026-12-02
+
+- **Keep the bar at the left end of the menu bar.** A new setting, off by
+  default (**Settings → General → Keep at the left end of the menu bar**).
+  macOS puts each new menu bar item left of the others, so an app that starts
+  later pushes this one right. With the setting on, the app moves its item back
+  to the left end, a few seconds after an app launches or within about 30
+  seconds.
+- Self-tests no longer treat an Antigravity.app in this Mac's /Applications
+  as installed.
+
 ## 1.3.0 — 2026-12-01
 
 - **Codex, Grok and OpenCode now ask their services directly.** Reading local

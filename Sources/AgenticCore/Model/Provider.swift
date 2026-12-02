@@ -195,6 +195,8 @@ public struct CollectorContext: Sendable {
     public var openrouterBaseline: MonthlyBaseline?
     /// OpenRouter account-wide usage meter: months to average (1–12), 0 = off.
     public var openrouterAverageMonths: Int = 2
+    /// The system Applications folder (Antigravity's install check); tests point it at a temporary folder.
+    public var systemApplications = URL(fileURLWithPath: "/Applications")
 
     public init(home: URL = FileManager.default.homeDirectoryForCurrentUser,
                 environment: [String: String] = ProcessInfo.processInfo.environment,

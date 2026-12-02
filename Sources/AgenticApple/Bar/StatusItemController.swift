@@ -26,11 +26,12 @@ struct LivePanel: View {
 
 /// Owns the NSStatusItem, its SwiftUI content, the panel popover and the
 /// right-click menu. Left click toggles the panel, right click (or ⌃-click)
-/// opens the menu, middle click refreshes.
+/// opens the menu, middle click refreshes. With `keepLeftmost` on, it keeps
+/// the item at the left end of the menu bar (`MenuBarPlacement`).
 @MainActor
 final class StatusItemController: NSObject, NSPopoverDelegate, NSMenuDelegate {
     private let store: Store
-    private let statusItem: NSStatusItem
+    private var statusItem: NSStatusItem
     private let hosting: PassthroughHostingView<LiveBar>
     private let popover = NSPopover()
     private var cancellables: Set<AnyCancellable> = []
@@ -38,6 +39,17 @@ final class StatusItemController: NSObject, NSPopoverDelegate, NSMenuDelegate {
     private var keyMonitor: Any?
     private var lastSize: CGSize = .zero
     private var lastClosed = Date.distantPast
+    private var menuOpen = false
+    private var placementTimer: Timer?
+    private var placementObservers: [(NotificationCenter, NSObjectProtocol)] = []
+    /// `runningApplications` changes for every app, menu bar (`LSUIElement`)
+    /// apps included; `didLaunchApplicationNotification` skips those.
+    private var runningAppsObservation: NSKeyValueObservation?
+    private var placementThrottle = MenuBarPlacement.Throttle()
+    /// Set when a recreation didn't reach the left end (a menu bar manager's
+    /// divider, another app doing the same): no more tries until an app
+    /// launches or the setting is toggled, so the item never flickers forever.
+    private var placementSuspended = false
 
     var openSettings: () -> Void = {}
     var showAbout: () -> Void = {}
@@ -47,25 +59,15 @@ final class StatusItemController: NSObject, NSPopoverDelegate, NSMenuDelegate {
     var canCheckForUpdates: () -> Bool = { false }
 
     static let sidePadding: CGFloat = 5
+    static let autosaveName = "AgenticAppleStatusItem"
 
     init(store: Store) {
         self.store = store
+        if store.settings.keepLeftmost { Self.clearSavedPosition() }
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         hosting = PassthroughHostingView(rootView: LiveBar(store: store))
         super.init()
-        statusItem.autosaveName = "AgenticAppleStatusItem"
-        statusItem.behavior = []
-
-        if let button = statusItem.button {
-            button.title = ""
-            button.image = nil
-            button.target = self
-            button.action = #selector(buttonClicked(_:))
-            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-            button.addSubview(hosting)
-            button.setAccessibilityLabel(AppInfo.name)
-            button.setAccessibilityRole(.menuButton)
-        }
+        configureItem()
         hosting.translatesAutoresizingMaskIntoConstraints = true
         if #available(macOS 13.0, *) { hosting.sizingOptions = [.intrinsicContentSize] }
 
@@ -89,6 +91,138 @@ final class StatusItemController: NSObject, NSPopoverDelegate, NSMenuDelegate {
             .sink { [weak self] in self?.refreshItem() }
             .store(in: &cancellables)
         refreshItem()
+
+        store.settings.$keepLeftmost
+            .dropFirst()
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] on in self?.keepLeftmostChanged(on) }
+            .store(in: &cancellables)
+        if store.settings.keepLeftmost { startWatchingPlacement() }
+    }
+
+    private func configureItem() {
+        statusItem.autosaveName = Self.autosaveName
+        statusItem.behavior = []
+        guard let button = statusItem.button else { return }
+        button.title = ""
+        button.image = nil
+        button.target = self
+        button.action = #selector(buttonClicked(_:))
+        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        button.addSubview(hosting)
+        button.setAccessibilityLabel(AppInfo.name)
+        button.setAccessibilityRole(.menuButton)
+    }
+
+    // MARK: placement (keepLeftmost)
+
+    /// A saved (⌘-dragged) position would win over "new items go leftmost".
+    private static func clearSavedPosition() {
+        let key = MenuBarPlacement.preferredPositionKey(autosaveName: autosaveName)
+        AppInfo.defaults.removeObject(forKey: key)
+        UserDefaults.standard.removeObject(forKey: key)
+    }
+
+    private func keepLeftmostChanged(_ on: Bool) {
+        placementSuspended = false
+        if on {
+            recreateItem()
+            startWatchingPlacement()
+        } else {
+            // Leave the item where it is; the user can ⌘-drag it from here.
+            stopWatchingPlacement()
+        }
+    }
+
+    /// A new item lands left of every other one, so recreating ours moves it to the left end.
+    private func recreateItem() {
+        guard !popover.isShown, !menuOpen else { return }
+        hosting.removeFromSuperview()
+        NSStatusBar.system.removeStatusItem(statusItem)
+        Self.clearSavedPosition()
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        configureItem()
+        lastSize = .zero
+        refreshItem()
+    }
+
+    private func startWatchingPlacement() {
+        stopWatchingPlacement()
+        let workspace = NSWorkspace.shared.notificationCenter
+        let watch: [(NotificationCenter, Notification.Name, [Double])] = [
+            (workspace, NSWorkspace.didWakeNotification, [3]),
+            (NotificationCenter.default, NSApplication.didChangeScreenParametersNotification, [2]),
+        ]
+        placementObservers = watch.map { center, name, delays in
+            (center, center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.schedulePlacementChecks(delays) }
+            })
+        }
+        // An app started: it may add an item left of ours, and a suspended
+        // placement gets another try.
+        runningAppsObservation = NSWorkspace.shared.observe(\.runningApplications, options: [.new]) { [weak self] _, change in
+            guard change.kind == .insertion else { return }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.placementSuspended = false
+                self.schedulePlacementChecks([2, 6])
+            }
+        }
+        placementTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkPlacement() }
+        }
+        schedulePlacementChecks([2])
+    }
+
+    private func stopWatchingPlacement() {
+        for (center, token) in placementObservers { center.removeObserver(token) }
+        placementObservers = []
+        runningAppsObservation?.invalidate()
+        runningAppsObservation = nil
+        placementTimer?.invalidate()
+        placementTimer = nil
+    }
+
+    private func schedulePlacementChecks(_ delays: [Double]) {
+        for delay in delays {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.checkPlacement() }
+        }
+    }
+
+    /// Recreate the item when another menu bar item sits left of it. Reads only
+    /// the bounds and level of on-screen windows (no names, no screen contents).
+    private func checkPlacement() {
+        guard !placementSuspended, isLeftmost() == false else { return }
+        let now = Date()
+        guard placementThrottle.allows(now) else { return }
+        placementThrottle.record(now)
+        recreateItem()
+        // Did it work? If not, something insists on the left end: stop trying.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, self.isLeftmost() == false else { return }
+            self.placementSuspended = true
+        }
+    }
+
+    /// nil when it can't be told (setting off, panel or menu open, no window yet).
+    private func isLeftmost() -> Bool? {
+        guard store.settings.keepLeftmost, !popover.isShown, !menuOpen,
+              let window = statusItem.button?.window, let screen = window.screen,
+              let primary = NSScreen.screens.first else { return nil }
+        let height = primary.frame.height
+        let ours = MenuBarPlacement.cgRect(fromAppKit: window.frame, primaryHeight: height)
+        let display = MenuBarPlacement.cgRect(fromAppKit: screen.frame, primaryHeight: height)
+        let level = Int(CGWindowLevelForKey(.statusWindow))
+        let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] ?? []
+        let frames = info.compactMap { entry -> CGRect? in
+            guard (entry[kCGWindowLayer as String] as? Int) == level,
+                  let bounds = entry[kCGWindowBounds as String] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { return nil }
+            return rect
+        }
+        return !MenuBarPlacement.othersLeft(of: ours, in: frames, screen: display)
     }
 
     private var panelActions: PanelActions {
@@ -217,9 +351,11 @@ final class StatusItemController: NSObject, NSPopoverDelegate, NSMenuDelegate {
         menu.addItem(quit)
 
         if popover.isShown { popover.performClose(nil) }
+        menuOpen = true
         statusItem.menu = menu
         statusItem.button?.performClick(nil)
         statusItem.menu = nil
+        menuOpen = false
     }
 
     @objc private func menuRefresh() { store.refreshNow() }

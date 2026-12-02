@@ -34,7 +34,8 @@ from Omarchy's `omarchy-agent-usage-claude` / `omarchy-agent-usage-codex`
   - `Logic/` — each file's header lists its public API and constants:
     `State` (meter state, windows, OpenRouter window), `Ordering`,
     `OpenRouterHistory` (cycle baseline), `Merge`, `Schedule`, `Format`,
-    `Summary` (bar text, tooltip, captions), `Cache`.
+    `Summary` (bar text, tooltip, captions), `Cache`, `MenuBarPlacement`
+    (`keepLeftmost`: is another item left of ours, recreation throttle).
   - `Providers/` — one collector per agent, plus `Collector` (runs all six
     concurrently), `Shell` (process runner, `SearchPath`), `HTTP`
     (`HTTPClient`, `UsageHosts` credential allowlist), `Sanitize`.
@@ -195,7 +196,13 @@ Codex windows: general buckets map to `session` / `weekly` / `review` /
    `providerOrder`, `refreshIntervalSec`, `warnPercent`, `criticalPercent`,
    `warningColor`, `criticalColor`, `showActivity`, `opencodeCommand`,
    `codexCommand`, `grokHome`, `botHome`, `authFile`). Do not rename them.
-   `autoUpdate` (bool, default true), `antigravityHome` (string, default `""`), `openrouterKeyRows` (int 0–12,
+   `autoUpdate` (bool, default true), `keepLeftmost` (bool, default false:
+   `StatusItemController` drops the saved `NSStatusItem Preferred Position`
+   and recreates the item when another menu bar item sits left of it
+   (`Logic/MenuBarPlacement`; checked on `runningApplications` changes, wake,
+   screen changes and every 30 s; throttled, and suspended until the next app
+   launch when a recreation doesn't reach the left end); macOS 26 ignores a saved position for the left
+   end, and new items always land leftmost), `antigravityHome` (string, default `""`), `openrouterKeyRows` (int 0–12,
    default 3) and `openrouterAverageMonths` (int 0–12, default 2; 0 = usage
    meter off — the only source of truth, the Settings toggle is `> 0`) are
    this app's own additions. Changing `openrouterAverageMonths` triggers a

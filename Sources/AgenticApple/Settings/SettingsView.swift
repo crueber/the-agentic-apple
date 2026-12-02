@@ -45,6 +45,9 @@ private struct GeneralPane: View {
                 }
                 .pickerStyle(.segmented)
                 Text(styleCaption).font(.caption).foregroundStyle(.secondary)
+                Toggle("Keep at the left end of the menu bar", isOn: $settings.keepLeftmost)
+                Text("Moves back to the left of other menu bar items when an app adds one. On a crowded menu bar or one with a notch, the leftmost items are the first macOS hides.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section {
                 Picker("Refresh every", selection: intervalBinding) {

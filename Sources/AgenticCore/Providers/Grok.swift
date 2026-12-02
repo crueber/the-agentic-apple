@@ -34,8 +34,9 @@ public struct GrokCollector: ProviderCollector {
                let tier = (found.message?["ctx"] as? [String: Any])?["subscriptionTier"] {
                 billing["subscriptionTier"] = tier
             }
+            let message: [String: Any] = ["ctx": billing, "ts": context.nowMs]
             return await Blocking.run {
-                Self.collectSync(context, found: (["ctx": billing, "ts": context.nowMs], ""), source: "grok-direct")
+                Self.collectSync(context, found: (message, ""), source: "grok-direct")
             }
         }
         return await Blocking.run { Self.collectSync(context, found: found) }

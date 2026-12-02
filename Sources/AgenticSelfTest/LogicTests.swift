@@ -42,6 +42,7 @@ enum LogicTests {
         schedule(t)
         merge(t)
         mergePaused(t)
+        menuBarPlacement(t)
     }
 
     // MARK: order and visibility
@@ -639,3 +640,49 @@ enum LogicTests {
     }
 }
 
+
+// MARK: - Menu bar placement
+
+extension LogicTests {
+    static func menuBarPlacement(_ t: TestRun) {
+        // Two displays side by side: primary 0…3440, second 3440…6000; menu bars at y = 0.
+        let primary = CGRect(x: 0, y: 0, width: 3440, height: 1440)
+        let second = CGRect(x: 3440, y: 0, width: 2560, height: 1440)
+        let ours = CGRect(x: 2328, y: 0, width: 271, height: 24)
+        let right = [CGRect(x: 2599, y: 0, width: 32, height: 24), CGRect(x: 2631, y: 0, width: 40, height: 24)]
+
+        t.check(!MenuBarPlacement.othersLeft(of: ours, in: [ours] + right, screen: primary), "leftmost: only items to the right")
+        t.check(MenuBarPlacement.othersLeft(of: ours, in: [CGRect(x: 2273, y: 0, width: 55, height: 24), ours] + right, screen: primary),
+                "a newer item to the left")
+        // The same app's item drawn on another display's menu bar doesn't count.
+        t.check(!MenuBarPlacement.othersLeft(of: ours, in: [ours, CGRect(x: 3500, y: 0, width: 32, height: 24)], screen: primary),
+                "another display")
+        t.check(!MenuBarPlacement.othersLeft(of: CGRect(x: 5000, y: 0, width: 271, height: 24),
+                                             in: [CGRect(x: 2000, y: 0, width: 32, height: 24)], screen: second),
+                "an item on the primary display is not left of ours on the second")
+        // A display above the primary (negative y) is a different menu bar.
+        t.check(!MenuBarPlacement.othersLeft(of: ours, in: [ours, CGRect(x: 100, y: -1440, width: 32, height: 24)], screen: primary),
+                "a different row")
+        // Not a menu bar item: a status-level window of another height.
+        t.check(!MenuBarPlacement.othersLeft(of: ours, in: [ours, CGRect(x: 100, y: 0, width: 300, height: 200)], screen: primary),
+                "a tall status-level window")
+        t.check(!MenuBarPlacement.othersLeft(of: .zero, in: right, screen: primary), "no frame yet")
+
+        // AppKit (bottom-left) → CG (top-left).
+        let cg = MenuBarPlacement.cgRect(fromAppKit: CGRect(x: 2328, y: 1416, width: 271, height: 24), primaryHeight: 1440)
+        t.equal(cg, CGRect(x: 2328, y: 0, width: 271, height: 24))
+
+        t.equal(MenuBarPlacement.preferredPositionKey(autosaveName: "AgenticAppleStatusItem"),
+                "NSStatusItem Preferred Position AgenticAppleStatusItem")
+
+        var throttle = MenuBarPlacement.Throttle()
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        t.check(throttle.allows(start), "first recreation")
+        throttle.record(start)
+        t.check(!throttle.allows(start.addingTimeInterval(10)), "within 15 s")
+        t.check(throttle.allows(start.addingTimeInterval(16)), "after 15 s")
+        for i in 1...3 { throttle.record(start.addingTimeInterval(Double(i) * 20)) }
+        t.check(!throttle.allows(start.addingTimeInterval(100)), "four in ten minutes is the cap")
+        t.check(throttle.allows(start.addingTimeInterval(601)), "the window slides")
+    }
+}
