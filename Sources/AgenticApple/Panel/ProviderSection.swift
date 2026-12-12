@@ -114,7 +114,7 @@ struct ProviderSection: View {
                 .textCase(.uppercase)
                 .padding(.top, 2)
             ForEach(Array(provider.budgets.enumerated()), id: \.offset) { _, b in
-                let st = Meters.stateOf(b.percent, warn: state.warn, critical: state.critical)
+                let st = Meters.budgetState(b, provider: provider, warn: state.warn, critical: state.critical, pace: state.pace)
                 let color = state.palette.color(st, scheme)
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(alignment: .firstTextBaseline) {

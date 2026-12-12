@@ -21,6 +21,15 @@ public struct OpenCodeCollector: ProviderCollector {
 
     struct Window {
         let key: String, label: String, short: String, field: String
+
+        /// The window's length for dynamic thresholds: rolling 5 h, 7 d, or the month to its reset.
+        func length(_ resetsAt: Double) -> Double {
+            switch key {
+            case "session": return PaceMath.sessionMs
+            case "weekly": return PaceMath.weekMs
+            default: return PaceMath.monthMs(endingAt: resetsAt)
+            }
+        }
     }
 
     static let windows: [Window] = [
@@ -82,7 +91,8 @@ public struct OpenCodeCollector: ProviderCollector {
             provider.limits.append(Limit(key: window.key, label: window.label, short: window.short,
                                          percent: Sanitize.clamp(percent, 0, 100),
                                          resetsAt: Sanitize.dateMs(entry["resetsAt"]),
-                                         limited: (entry["limited"] as? Bool) == true))
+                                         limited: (entry["limited"] as? Bool) == true,
+                                         windowMs: window.length(Sanitize.dateMs(entry["resetsAt"]))))
         }
 
         if let budgets = data["budgets"] as? [Any] {
@@ -93,11 +103,15 @@ public struct OpenCodeCollector: ProviderCollector {
                 .map { entry in
                     let limit = Sanitize.number(entry["limit"]) ?? 0
                     let spent = Sanitize.number(entry["spent"]) ?? 0
+                    // Console budgets are monthly (`per: "month"`; the route drops `per`).
+                    let reset = Sanitize.dateMs(entry["resetsAt"])
                     let label = Sanitize.plain(entry["name"], max: 60).isEmpty
                         ? Sanitize.plain(entry["id"], max: 60)
                         : Sanitize.plain(entry["name"], max: 60)
                     return Budget(label: label, spend: spent, limit: limit,
-                                  percent: limit > 0 ? Sanitize.clamp(spent / limit * 100, 0, 100) : 0)
+                                  percent: limit > 0 ? Sanitize.clamp(spent / limit * 100, 0, 100) : 0,
+                                  resetsAt: reset > 0 ? reset : nil,
+                                  windowMs: reset > 0 ? PaceMath.monthMs(endingAt: reset) : nil)
                 }
         }
 

@@ -303,7 +303,18 @@ public struct ClaudeCollector: ProviderCollector {
         var key = slug(name)
         if !window.isEmpty && window != "Weekly" { key += "-" + window.lowercased() }
         let short = String(name.lowercased().prefix(12))
-        return Limit(key: key, label: label, short: short, percent: percent, resetsAt: resetsAt)
+        return Limit(key: key, label: label, short: short, percent: percent, resetsAt: resetsAt,
+                     windowMs: scopedWindowMs(window, resetsAt: resetsAt))
+    }
+
+    /// The length of a `scopedWindow` ("Session" 5 h, "Weekly" 7 d, "Monthly"), nil when unnamed.
+    static func scopedWindowMs(_ window: String, resetsAt: Double) -> Double? {
+        switch window {
+        case "Session": return PaceMath.sessionMs
+        case "Weekly": return PaceMath.weekMs
+        case "Monthly": return PaceMath.monthMs(endingAt: resetsAt)
+        default: return nil
+        }
     }
 
     /// Flat buckets that aren't a model's own allowance.
@@ -334,11 +345,11 @@ public struct ClaudeCollector: ProviderCollector {
 
         if let session = payload["five_hour"] as? [String: Any], let p = utilization(session["utilization"]) {
             add(Limit(key: "session", label: "Session (5-hour)", short: "5h", percent: p,
-                      resetsAt: Sanitize.dateMs(session["resets_at"])), scoped: false)
+                      resetsAt: Sanitize.dateMs(session["resets_at"]), windowMs: PaceMath.sessionMs), scoped: false)
         }
         if let weekly = payload["seven_day"] as? [String: Any], let p = utilization(weekly["utilization"]) {
             add(Limit(key: "weekly", label: "Weekly (7-day)", short: "7d", percent: p,
-                      resetsAt: Sanitize.dateMs(weekly["resets_at"])), scoped: false)
+                      resetsAt: Sanitize.dateMs(weekly["resets_at"]), windowMs: PaceMath.weekMs), scoped: false)
         }
 
         // The `limits` array is where model-scoped allowances live.

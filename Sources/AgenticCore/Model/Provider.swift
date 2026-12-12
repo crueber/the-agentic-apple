@@ -37,9 +37,20 @@ public struct Limit: Codable, Equatable, Sendable {
     /// A dollar value instead of a meter (OpenRouter's credits left, an unlimited
     /// key's monthly spend). nil = an ordinary percentage window. Finite, ≥ 0.
     public var amount: Double?
+    /// The window's length in milliseconds (5 h, 7 d, the month ending at
+    /// `resetsAt`, …), nil when the source does not say. Dynamic thresholds
+    /// (`Logic/Pace.swift`) need it; finite, > 0, at most `Limit.maxWindowMs`.
+    public var windowMs: Double?
+    /// Epoch ms of this window's own reading when it differs from the
+    /// provider's `readAt` (Grok Bot's cache next to Grok's CLI snapshot); nil = the provider's.
+    public var readAt: Double?
+
+    /// A little over a year: anything longer is not a usage window.
+    public static let maxWindowMs: Double = 400 * 86_400_000
 
     public init(key: String, label: String, short: String, percent: Double,
-                resetsAt: Double = 0, limited: Bool = false, stale: Bool = false, amount: Double? = nil) {
+                resetsAt: Double = 0, limited: Bool = false, stale: Bool = false, amount: Double? = nil,
+                windowMs: Double? = nil, readAt: Double? = nil) {
         self.key = key
         self.label = label
         self.short = short
@@ -48,6 +59,14 @@ public struct Limit: Codable, Equatable, Sendable {
         self.limited = limited
         self.stale = stale
         self.amount = amount.flatMap { $0.isFinite ? max(0, $0) : nil }
+        self.windowMs = Limit.validWindow(windowMs)
+        self.readAt = readAt.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+    }
+
+    /// A usable window length, or nil.
+    public static func validWindow(_ ms: Double?) -> Double? {
+        guard let ms, ms.isFinite, ms > 0, ms <= maxWindowMs else { return nil }
+        return ms
     }
 }
 
@@ -126,12 +145,19 @@ public struct Budget: Codable, Equatable, Sendable {
     public var spend: Double
     public var limit: Double
     public var percent: Double
+    /// Epoch ms of the next reset, nil when unknown.
+    public var resetsAt: Double?
+    /// The budget period's length (ms), nil when unknown; see `Limit.windowMs`.
+    public var windowMs: Double?
 
-    public init(label: String, spend: Double, limit: Double, percent: Double) {
+    public init(label: String, spend: Double, limit: Double, percent: Double,
+                resetsAt: Double? = nil, windowMs: Double? = nil) {
         self.label = label
         self.spend = spend
         self.limit = limit
         self.percent = min(100, max(0, percent.isFinite ? percent : 0))
+        self.resetsAt = resetsAt.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        self.windowMs = Limit.validWindow(windowMs)
     }
 }
 

@@ -21,7 +21,9 @@ struct SettingsView: View {
             AboutPane()
                 .tabItem { Label("About", systemImage: "info.circle") }
         }
-        .frame(width: 520, height: 540)
+        // Width only: each tab reports its own content height, and the window
+        // follows the selected tab (`sizingOptions` in SettingsWindowController).
+        .frame(width: 580)
     }
 }
 
@@ -154,7 +156,9 @@ private struct AgentsPane: View {
                         settings.providerOrder = Ordering.serializeOrder(ids)
                     }
                 }
-                .frame(minHeight: 230)
+                // A List scrolls and has no height of its own: give it exactly its rows
+                // (42 pt each, measured, plus the list's inset) so the pane fits them all.
+                .frame(height: CGFloat(fullOrder.count) * 42 + 8)
             } header: {
                 Text("Order and visibility")
             } footer: {
@@ -212,19 +216,27 @@ private struct ThresholdsPane: View {
     var body: some View {
         Form {
             Section("Thresholds") {
-                LabeledContent("Warning at") {
-                    HStack {
-                        Slider(value: percentBinding(\.warnPercent), in: 0...100, step: 1)
-                        Text("\(settings.warnPercent)%").monospacedDigit().frame(width: 40, alignment: .trailing)
-                    }
+                Picker("Color windows by", selection: $settings.dynamicThresholds) {
+                    Text("How full they are").tag(false)
+                    Text("Their pace").tag(true)
                 }
-                LabeledContent("Critical at") {
-                    HStack {
-                        Slider(value: percentBinding(\.criticalPercent), in: 0...100, step: 1)
-                        Text("\(settings.criticalPercent)%").monospacedDigit().frame(width: 40, alignment: .trailing)
-                    }
+                .pickerStyle(.radioGroup)
+                if settings.dynamicThresholds {
+                    percentRow("Warning at pace", \.paceWarnPercent, AppSettings.paceRange, step: 5)
+                    percentRow("Critical at pace", \.paceCriticalPercent, AppSettings.paceRange, step: 5)
+                    percentRow("Ignore the first", \.paceIgnoreUsagePercent, AppSettings.ignoreUsageRange,
+                               suffix: "used")
+                    percentRow("Hold for the last", \.paceLockTimePercent, AppSettings.lockTimeRange,
+                               suffix: "of time")
+                    Text("Pace is the share of a window used divided by the share of its time gone: at 100% it runs out exactly when it resets. Nothing is colored until the first share is used, and over the last stretch of a window the color from just before it holds. A window that is full or that the source marks as limited is always critical; one whose length or reset time is unknown stays uncolored.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    percentRow("Warning at", \.warnPercent, 0...100)
+                    percentRow("Critical at", \.criticalPercent, 0...100)
+                    Text("A window the source marks as limited is always critical.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                Text("A window the source marks as limited is always critical. OpenRouter turns yellow when this cycle is over the previous one.")
+                Text("OpenRouter turns yellow when this cycle is over the previous one.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Colors") {
@@ -233,14 +245,13 @@ private struct ThresholdsPane: View {
                 Text("Agent marks always use the menu bar's own color.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Preview") {
+            Section(settings.dynamicThresholds ? "Preview, halfway through a window" : "Preview") {
                 HStack(spacing: 14) {
-                    ForEach(Array([50.0, Double(settings.warnPercent), Double(settings.criticalPercent)].enumerated()), id: \.offset) { _, p in
-                        let st = Meters.stateOf(p, warn: Double(settings.warnPercent), critical: Double(settings.criticalPercent))
+                    ForEach(Array(previewSamples.enumerated()), id: \.offset) { _, sample in
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(Format.percentText(p)).font(.caption.monospacedDigit().weight(.semibold))
-                                .foregroundStyle(palette.color(st, scheme))
-                            MeterBar(percent: p, color: palette.color(st, scheme))
+                            Text(sample.caption).font(.caption.monospacedDigit().weight(.semibold))
+                                .foregroundStyle(palette.color(sample.state, scheme))
+                            MeterBar(percent: sample.percent, color: palette.color(sample.state, scheme))
                         }
                     }
                 }
@@ -249,13 +260,48 @@ private struct ThresholdsPane: View {
         .formStyle(.grouped)
     }
 
+    /// Three sample meters in the current mode's colors. Dynamic: used shares at
+    /// 50% of a window's time, so their pace is twice the figure.
+    private var previewSamples: [(percent: Double, state: MeterState, caption: String)] {
+        guard settings.dynamicThresholds else {
+            return [50.0, Double(settings.warnPercent), Double(settings.criticalPercent)].map { p in
+                (p, Meters.stateOf(p, warn: Double(settings.warnPercent), critical: Double(settings.criticalPercent)),
+                 Format.percentText(p))
+            }
+        }
+        let rule = settings.paceRule
+        let week = PaceMath.weekMs, now = 1_000 * week, resetsAt = now + week / 2
+        let pace = Pace(rule: rule, now: now)
+        let samples = [max(rule.ignoreUsage, 25), rule.warn / 2, rule.critical / 2].map { min(99, $0) }
+        return samples.map { used in
+            let r = PaceMath.evaluate(provider: .claude, key: "preview", percent: used, resetsAt: resetsAt,
+                                      windowMs: week, limited: false, readAt: now, pace: pace)
+            let paceText = r.pace.map { " \u{00B7} pace " + Format.percentText($0.rounded(), upTo: 9999) } ?? ""
+            return (used, r.state, Format.percentText(used.rounded()) + paceText)
+        }
+    }
+
+    private func percentRow(_ title: String, _ key: ReferenceWritableKeyPath<AppSettings, Int>,
+                            _ range: ClosedRange<Int>, step: Double = 1, suffix: String = "") -> some View {
+        LabeledContent(title) {
+            HStack {
+                // No `step:` — on macOS it draws a tick per step; the binding snaps instead.
+                Slider(value: percentBinding(key, step: step), in: Double(range.lowerBound)...Double(range.upperBound))
+                Text("\(settings[keyPath: key])%" + (suffix.isEmpty ? "" : " " + suffix))
+                    .monospacedDigit()
+                    .frame(width: 92, alignment: .trailing)
+            }
+        }
+    }
+
     private var palette: Palette {
         Palette(warningHex: settings.warningColor.isEmpty ? nil : settings.warningColor,
                 criticalHex: settings.criticalColor.isEmpty ? nil : settings.criticalColor)
     }
 
-    private func percentBinding(_ key: ReferenceWritableKeyPath<AppSettings, Int>) -> Binding<Double> {
-        Binding(get: { Double(settings[keyPath: key]) }, set: { settings[keyPath: key] = Int($0.rounded()) })
+    private func percentBinding(_ key: ReferenceWritableKeyPath<AppSettings, Int>, step: Double = 1) -> Binding<Double> {
+        Binding(get: { Double(settings[keyPath: key]) },
+                set: { settings[keyPath: key] = Int(($0 / step).rounded() * step) })
     }
 
     private func colorRow(_ title: String, hex: Binding<String>, state: MeterState) -> some View {

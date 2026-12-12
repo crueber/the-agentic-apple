@@ -38,6 +38,24 @@ final class AppSettings: ObservableObject {
     @Published var criticalPercent: Int {
         didSet { defaults.set(Schedule.clampInt(Double(criticalPercent), 0, 100, fallback: 90), forKey: Keys.criticalPercent) }
     }
+    /// Dynamic thresholds: color every window by its pace (used ÷ elapsed share
+    /// of its time) instead of `warnPercent`/`criticalPercent`. All or nothing.
+    @Published var dynamicThresholds: Bool { didSet { defaults.set(dynamicThresholds, forKey: Keys.dynamicThresholds) } }
+    /// Pace (%) that turns a window warning / critical (defaults 100 / 150).
+    @Published var paceWarnPercent: Int {
+        didSet { setClamped(\.paceWarnPercent, Self.paceRange, PaceRule.defaultWarn, Keys.paceWarnPercent) }
+    }
+    @Published var paceCriticalPercent: Int {
+        didSet { setClamped(\.paceCriticalPercent, Self.paceRange, PaceRule.defaultCritical, Keys.paceCriticalPercent) }
+    }
+    /// Used (%) below which a window is never colored (default 15).
+    @Published var paceIgnoreUsagePercent: Int {
+        didSet { setClamped(\.paceIgnoreUsagePercent, Self.ignoreUsageRange, PaceRule.defaultIgnoreUsage, Keys.paceIgnoreUsagePercent) }
+    }
+    /// The last share (%) of a window's time that keeps the color from before it (default 15).
+    @Published var paceLockTimePercent: Int {
+        didSet { setClamped(\.paceLockTimePercent, Self.lockTimeRange, PaceRule.defaultLockTime, Keys.paceLockTimePercent) }
+    }
     /// "#rrggbb" or "" (system default).
     @Published var warningColor: String { didSet { defaults.set(warningColor, forKey: Keys.warningColor) } }
     @Published var criticalColor: String { didSet { defaults.set(criticalColor, forKey: Keys.criticalColor) } }
@@ -97,7 +115,31 @@ final class AppSettings: ObservableObject {
         static let keepLeftmost = "keepLeftmost"
         static let openrouterKeyRows = "openrouterKeyRows"
         static let openrouterAverageMonths = "openrouterAverageMonths"
+        static let dynamicThresholds = "dynamicThresholds"
+        static let paceWarnPercent = "paceWarnPercent"
+        static let paceCriticalPercent = "paceCriticalPercent"
+        static let paceIgnoreUsagePercent = "paceIgnoreUsagePercent"
+        static let paceLockTimePercent = "paceLockTimePercent"
     }
+
+    nonisolated static let paceRange: ClosedRange<Int> = 50...400
+    nonisolated static let ignoreUsageRange: ClosedRange<Int> = 0...60
+    nonisolated static let lockTimeRange: ClosedRange<Int> = 0...50
+
+    nonisolated static func clampPace(_ value: Any?, _ range: ClosedRange<Int>, fallback: Double) -> Int {
+        Schedule.clampInt((value as? NSNumber)?.doubleValue, range.lowerBound, range.upperBound,
+                          fallback: Int(fallback))
+    }
+
+    private func setClamped(_ key: ReferenceWritableKeyPath<AppSettings, Int>, _ range: ClosedRange<Int>,
+                            _ fallback: Double, _ name: String) {
+        let clamped = Self.clampPace(NSNumber(value: self[keyPath: key]), range, fallback: fallback)
+        if clamped != self[keyPath: key] { self[keyPath: key] = clamped; return }
+        defaults.set(clamped, forKey: name)
+    }
+
+    /// The dynamic thresholds as Core takes them.
+    var paceRule: PaceRule { snapshot.paceRule }
 
     nonisolated static let defaultKeyRows = 3
     nonisolated static func clampKeyRows(_ n: Int) -> Int { min(12, max(0, n)) }
@@ -118,6 +160,11 @@ final class AppSettings: ObservableObject {
         refreshIntervalSec = s.refreshIntervalSec
         warnPercent = s.warnPercent
         criticalPercent = s.criticalPercent
+        dynamicThresholds = s.dynamicThresholds
+        paceWarnPercent = s.paceWarnPercent
+        paceCriticalPercent = s.paceCriticalPercent
+        paceIgnoreUsagePercent = s.paceIgnoreUsagePercent
+        paceLockTimePercent = s.paceLockTimePercent
         warningColor = defaults.string(forKey: Keys.warningColor) ?? ""
         criticalColor = defaults.string(forKey: Keys.criticalColor) ?? ""
         opencodeCommand = s.opencodeCommand
@@ -161,6 +208,21 @@ struct SettingsSnapshot: Sendable {
     var authFile = ""
     var openrouterKeyRows = 3
     var openrouterAverageMonths = 2
+    var dynamicThresholds = false
+    var paceWarnPercent = Int(PaceRule.defaultWarn)
+    var paceCriticalPercent = Int(PaceRule.defaultCritical)
+    var paceIgnoreUsagePercent = Int(PaceRule.defaultIgnoreUsage)
+    var paceLockTimePercent = Int(PaceRule.defaultLockTime)
+
+    var paceRule: PaceRule {
+        PaceRule(warn: Double(paceWarnPercent), critical: Double(paceCriticalPercent),
+                 ignoreUsage: Double(paceIgnoreUsagePercent), lockTime: Double(paceLockTimePercent))
+    }
+
+    /// The dynamic thresholds to color with at `now`, nil when they are off.
+    func pace(now: Double, locks: PaceLocks) -> Pace? {
+        dynamicThresholds ? Pace(rule: paceRule, now: now, locks: locks) : nil
+    }
 
     static func read(_ d: UserDefaults) -> SettingsSnapshot {
         typealias K = AppSettings.Keys
@@ -185,6 +247,15 @@ struct SettingsSnapshot: Sendable {
         s.openrouterAverageMonths = AppSettings.clampAverageMonths(
             Schedule.clampInt((d.object(forKey: K.openrouterAverageMonths) as? NSNumber)?.doubleValue, 0, 12,
                               fallback: AppSettings.defaultAverageMonths))
+        s.dynamicThresholds = d.object(forKey: K.dynamicThresholds) as? Bool ?? false
+        s.paceWarnPercent = AppSettings.clampPace(d.object(forKey: K.paceWarnPercent), AppSettings.paceRange,
+                                                  fallback: PaceRule.defaultWarn)
+        s.paceCriticalPercent = AppSettings.clampPace(d.object(forKey: K.paceCriticalPercent), AppSettings.paceRange,
+                                                      fallback: PaceRule.defaultCritical)
+        s.paceIgnoreUsagePercent = AppSettings.clampPace(d.object(forKey: K.paceIgnoreUsagePercent),
+                                                         AppSettings.ignoreUsageRange, fallback: PaceRule.defaultIgnoreUsage)
+        s.paceLockTimePercent = AppSettings.clampPace(d.object(forKey: K.paceLockTimePercent),
+                                                      AppSettings.lockTimeRange, fallback: PaceRule.defaultLockTime)
         return s
     }
 

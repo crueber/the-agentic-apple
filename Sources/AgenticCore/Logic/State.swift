@@ -8,6 +8,8 @@ import Foundation
 ///   2. `.warning`  — percent ≥ warn (default 70)
 ///   3. `.yellow`   — OpenRouter only: this cycle is over the previous completed cycle
 ///   4. `.normal`   — everything else (theme foreground). Marks are never tinted.
+/// With `pace` (dynamic thresholds, `Logic/Pace.swift`) rules 1, 2 and 4 come from
+/// `PaceMath.evaluate` instead, for every window; `warn`/`critical` are then unused.
 ///
 /// Public API:
 /// - `enum MeterState: String { normal, warning, critical, yellow }`
@@ -15,7 +17,8 @@ import Foundation
 /// - `struct MeterWindow` — one row/meter: key, label, short, detail, percent (0…100), resetsAt (ms),
 ///   stale, limited, state (never .yellow), color (may be .yellow), mode, meterVisible,
 ///   spend/limit/effectiveLimit (dollars, OpenRouter only), over, previous (Cycle?),
-///   credits/totalCredits, resetInterval, keyLabel (OpenRouter masked key label)
+///   credits/totalCredits, resetInterval, keyLabel (OpenRouter masked key label),
+///   windowMs (0 = unknown), pace (dynamic thresholds only), paceLocked
 /// - `Meters.defaultWarn` (70), `Meters.defaultCritical` (90)
 /// - `Meters.stateOf(_ percent: Double?, warn:, critical:) -> MeterState`
 /// - `Meters.highest(_ windows: [MeterWindow]) -> MeterWindow?`   first with the largest percent
@@ -37,7 +40,11 @@ import Foundation
 /// - `Meters.isAlarming(...) -> Bool`                   providerColor == .critical
 /// - `Meters.highestMeterPercent(_ providers:, history:, warn:, critical:) -> Double?`  hero figure
 ///
-/// All `warn`/`critical` parameters default to 70/90 and `history` to `.empty`.
+/// - `Meters.budgetState(_ budget:, warn:, critical:, pace:) -> MeterState`  OpenCode budget rows
+/// - `Meters.heroState(_ providers:, history:, warn:, critical:, pace:) -> MeterState`  hero color
+///
+/// All `warn`/`critical` parameters default to 70/90, `history` to `.empty` and
+/// `pace` to nil (static thresholds).
 public enum MeterState: String, Codable, Sendable {
     case normal, warning, critical, yellow
 }
@@ -78,6 +85,14 @@ public struct MeterWindow: Equatable, Sendable {
     public var baselineText: String
     /// Caption when `over`.
     public var overNote: String
+    /// The window's length in ms, 0 when unknown.
+    public var windowMs: Double
+    /// Epoch ms the window's figures describe (`Limit.readAt`, else the provider's), 0 when unknown.
+    public var readAt: Double
+    /// Dynamic thresholds: the pace the color came from (nil when not judged by pace).
+    public var pace: Double?
+    /// Dynamic thresholds: `pace` is the reading from before the lock point.
+    public var paceLocked: Bool
 
     public init(key: String, label: String, short: String, detail: String, percent: Double,
                 resetsAt: Double = 0, stale: Bool = false, limited: Bool = false,
@@ -86,7 +101,8 @@ public struct MeterWindow: Equatable, Sendable {
                 effectiveLimit: Double? = nil, over: Bool = false, previous: Cycle? = nil,
                 credits: Double? = nil, totalCredits: Double? = nil, resetInterval: String = "",
                 keyLabel: String = "", valueSuffix: String = "", baselineText: String = "",
-                overNote: String = "over the previous cycle") {
+                overNote: String = "over the previous cycle", windowMs: Double = 0, readAt: Double = 0,
+                pace: Double? = nil, paceLocked: Bool = false) {
         self.key = key; self.label = label; self.short = short; self.detail = detail
         self.percent = percent; self.resetsAt = resetsAt; self.stale = stale; self.limited = limited
         self.state = state; self.color = color; self.mode = mode; self.meterVisible = meterVisible
@@ -94,6 +110,7 @@ public struct MeterWindow: Equatable, Sendable {
         self.previous = previous; self.credits = credits; self.totalCredits = totalCredits
         self.resetInterval = resetInterval; self.keyLabel = keyLabel; self.valueSuffix = valueSuffix
         self.baselineText = baselineText; self.overNote = overNote
+        self.windowMs = windowMs; self.readAt = readAt; self.pace = pace; self.paceLocked = paceLocked
     }
 }
 
@@ -123,10 +140,13 @@ public enum Meters {
     }
 
     public static func openrouterWindow(_ provider: Provider?, history: CycleHistory = .empty,
-                                        warn: Double = defaultWarn, critical: Double = defaultCritical) -> MeterWindow? {
-        guard let money = provider?.money else { return nil }
+                                        warn: Double = defaultWarn, critical: Double = defaultCritical,
+                                        pace: Pace? = nil) -> MeterWindow? {
+        guard let provider, let money = provider.money else { return nil }
+        let windowMs = PaceMath.intervalMs(money.resetInterval, resetsAt: money.resetsAt) ?? 0
         if money.label == Money.accountWideLabel {
-            return accountWindow(money, history: history, warn: warn, critical: critical)
+            return accountWindow(money, provider: provider, windowMs: windowMs, history: history,
+                                 warn: warn, critical: critical, pace: pace)
         }
         let previous = history.normalized().previous
         let spend = money.spend.isFinite ? max(0, money.spend) : 0
@@ -141,8 +161,15 @@ public enum Meters {
         if let e = effectiveLimit, e > 0 { used = Sanitize.clamp(spend / e * 100, 0, 100) }
         let meterVisible = limited ? spend > 0 : (previous.map { $0.spend > 0 && spend <= $0.spend } ?? false)
         var color: MeterState = .normal
+        var paced: PaceResult?
         if limited || meterVisible {
-            if used >= critical { color = .critical } else if used >= warn { color = .warning }
+            if let pace {
+                // A key limit is a hard cap; the previous cycle is only a comparison.
+                paced = PaceMath.evaluate(provider: .openrouter, key: "cycle", percent: used,
+                                          resetsAt: money.resetsAt, windowMs: windowMs, limited: false,
+                                          capped: limited, readAt: provider.readAt, pace: pace)
+                color = paced!.state
+            } else if used >= critical { color = .critical } else if used >= warn { color = .warning }
         }
         if over { color = .yellow }
         let detail: String
@@ -157,7 +184,8 @@ public enum Meters {
             mode: (limited || meterVisible) ? .meter : .dollars,
             meterVisible: meterVisible, spend: spend, limit: keyLimit, effectiveLimit: effectiveLimit,
             over: over, previous: previous, credits: money.credits, totalCredits: money.totalCredits,
-            resetInterval: money.resetInterval, keyLabel: money.label)
+            resetInterval: money.resetInterval, keyLabel: money.label, windowMs: windowMs,
+            readAt: provider.readAt, pace: paced?.pace, paceLocked: paced?.locked ?? false)
     }
 
     /// Account-wide baseline: the average of the last N months (N =
@@ -202,16 +230,24 @@ public enum Meters {
     /// "All keys · this month": a meter of this month's spend against the
     /// N-month average when there is one (none when the usage meter is off) (the percent stays honest above 100;
     /// over the average is yellow), else dollars.
-    static func accountWindow(_ money: Money, history: CycleHistory, warn: Double, critical: Double) -> MeterWindow {
+    static func accountWindow(_ money: Money, provider: Provider, windowMs: Double, history: CycleHistory,
+                              warn: Double, critical: Double, pace: Pace?) -> MeterWindow {
         let spend = money.spend.isFinite ? max(0, money.spend) : 0
         let base = accountBaseline(money, history: history)
         var percent: Double = 0
         var over = false
         var color: MeterState = .normal
+        var paced: PaceResult?
         if let base {
             percent = min(9999, spend / base.average * 100)
             over = spend > base.average
-            color = over ? .yellow : stateOf(percent, warn: warn, critical: critical)
+            if let pace {
+                // The month projected against the average: not a cap, so no 100% rule.
+                paced = PaceMath.evaluate(provider: .openrouter, key: "cycle", percent: percent,
+                                          resetsAt: money.resetsAt, windowMs: windowMs, limited: false,
+                                          capped: false, readAt: provider.readAt, pace: pace)
+            }
+            color = over ? .yellow : (paced?.state ?? stateOf(percent, warn: warn, critical: critical))
         }
         return MeterWindow(
             key: "cycle", label: "This cycle", short: "$",
@@ -223,30 +259,31 @@ public enum Meters {
             previous: history.normalized().previous, credits: money.credits, totalCredits: money.totalCredits,
             resetInterval: money.resetInterval, keyLabel: money.label,
             baselineText: base?.text ?? "",
-            overNote: (base?.months ?? 1) <= 1 ? "over last month" : "over the \(base!.months)-month average")
+            overNote: (base?.months ?? 1) <= 1 ? "over last month" : "over the \(base!.months)-month average",
+            windowMs: windowMs, readAt: provider.readAt, pace: paced?.pace, paceLocked: paced?.locked ?? false)
     }
 
     /// `keyRows`: OpenRouter account-wide only — how many key rows to keep
     /// (the `openrouterKeyRows` setting); nil keeps all the collector returned.
     public static func windowsFor(_ provider: Provider?, history: CycleHistory = .empty,
                                   warn: Double = defaultWarn, critical: Double = defaultCritical,
-                                  keyRows: Int? = nil) -> [MeterWindow] {
+                                  keyRows: Int? = nil, pace: Pace? = nil) -> [MeterWindow] {
         guard let provider else { return [] }
         if provider.id == .openrouter {
             // The money window first; a management key adds Credits and the keys
             // used most this month after it (in the collector's order).
-            var windows = openrouterWindow(provider, history: history, warn: warn, critical: critical).map { [$0] } ?? []
+            var windows = openrouterWindow(provider, history: history, warn: warn, critical: critical, pace: pace).map { [$0] } ?? []
             var keysLeft = max(0, keyRows ?? Int.max)
             for limit in provider.limits {
                 if limit.key.hasPrefix("key-") {
                     if keysLeft == 0 { continue }
                     keysLeft -= 1
                 }
-                windows.append(limitWindow(limit, warn: warn, critical: critical))
+                windows.append(limitWindow(limit, provider: provider, warn: warn, critical: critical, pace: pace))
             }
             return windows
         }
-        return provider.limits.map { limitWindow($0, warn: warn, critical: critical) }
+        return provider.limits.map { limitWindow($0, provider: provider, warn: warn, critical: critical, pace: pace) }
     }
 
     /// OpenRouter with a management key ("All keys" money block).
@@ -260,19 +297,47 @@ public enum Meters {
         return provider?.limits.first { $0.key == "credits" }?.amount
     }
 
-    static func limitWindow(_ limit: Limit, warn: Double, critical: Double) -> MeterWindow {
+    static func limitWindow(_ limit: Limit, provider: Provider, warn: Double, critical: Double, pace: Pace?) -> MeterWindow {
         if let amount = limit.amount {
             // A value row: a dollar figure, no meter, no percent, never colored.
             return MeterWindow(key: limit.key, label: limit.label, short: limit.short, detail: limit.label,
                                percent: 0, resetsAt: limit.resetsAt, stale: limit.stale, limited: false,
                                mode: .dollars, meterVisible: false, spend: amount,
-                               valueSuffix: limit.key == "credits" ? "left" : "this month")
+                               valueSuffix: limit.key == "credits" ? "left" : "this month",
+                               windowMs: limit.windowMs ?? 0, readAt: limit.readAt ?? provider.readAt)
         }
-        let state: MeterState = limit.limited ? .critical : stateOf(limit.percent, warn: warn, critical: critical)
+        let windowMs = limit.windowMs ?? 0
+        let readAt = limit.readAt ?? provider.readAt
+        var paced: PaceResult?
+        let state: MeterState
+        if let pace {
+            paced = PaceMath.evaluate(provider: provider.id, key: limit.key, percent: limit.percent,
+                                      resetsAt: limit.resetsAt, windowMs: windowMs, limited: limit.limited,
+                                      readAt: readAt, pace: pace)
+            state = paced!.state
+        } else {
+            state = limit.limited ? .critical : stateOf(limit.percent, warn: warn, critical: critical)
+        }
         return MeterWindow(key: limit.key, label: limit.label, short: limit.short, detail: limit.label,
                            percent: limit.percent, resetsAt: limit.resetsAt, stale: limit.stale,
                            limited: limit.limited, state: state, color: state, mode: .meter,
-                           meterVisible: true)
+                           meterVisible: true, windowMs: windowMs, readAt: readAt,
+                           pace: paced?.pace, paceLocked: paced?.locked ?? false)
+    }
+
+    /// A budget's key among the pace locks.
+    public static func budgetKey(_ budget: Budget) -> String { "budget-" + budget.label }
+
+    /// An OpenCode console budget row. Dynamic: paced over its period when it
+    /// has one (a full budget is critical either way), else normal.
+    public static func budgetState(_ budget: Budget, provider: Provider? = nil,
+                                   warn: Double = defaultWarn, critical: Double = defaultCritical,
+                                   pace: Pace? = nil) -> MeterState {
+        guard let pace else { return stateOf(budget.percent, warn: warn, critical: critical) }
+        return PaceMath.evaluate(provider: provider?.id ?? .opencode, key: budgetKey(budget),
+                                 percent: budget.percent, resetsAt: budget.resetsAt ?? 0,
+                                 windowMs: budget.windowMs ?? 0, limited: false,
+                                 readAt: provider?.readAt ?? 0, pace: pace).state
     }
 
     /// "this month" / "this week" / "today" for a reset interval.
@@ -284,20 +349,22 @@ public enum Meters {
     }
 
     public static func barWindows(_ provider: Provider?, history: CycleHistory = .empty,
-                                  warn: Double = defaultWarn, critical: Double = defaultCritical) -> [MeterWindow] {
-        Array(windowsFor(provider, history: history, warn: warn, critical: critical).prefix(barLimit))
+                                  warn: Double = defaultWarn, critical: Double = defaultCritical,
+                                  pace: Pace? = nil) -> [MeterWindow] {
+        Array(windowsFor(provider, history: history, warn: warn, critical: critical, pace: pace).prefix(barLimit))
     }
 
     /// The bar windows drawn as mini meters: meter mode, and for OpenRouter only when
     /// `meterVisible` (zero spend or no baseline draws the mark only).
     public static func barMeters(_ provider: Provider?, history: CycleHistory = .empty,
-                                 warn: Double = defaultWarn, critical: Double = defaultCritical) -> [MeterWindow] {
+                                 warn: Double = defaultWarn, critical: Double = defaultCritical,
+                                 pace: Pace? = nil) -> [MeterWindow] {
         // Account-wide OpenRouter: its credits figure plus at most the month's meter.
         if isAccountWide(provider) {
-            return windowsFor(provider, history: history, warn: warn, critical: critical, keyRows: 0)
+            return windowsFor(provider, history: history, warn: warn, critical: critical, keyRows: 0, pace: pace)
                 .filter { $0.key == "cycle" && $0.mode == .meter }
         }
-        return barWindows(provider, history: history, warn: warn, critical: critical).filter {
+        return barWindows(provider, history: history, warn: warn, critical: critical, pace: pace).filter {
             $0.mode == .meter && (provider?.id != .openrouter || $0.meterVisible)
         }
     }
@@ -305,7 +372,8 @@ public enum Meters {
     /// OpenRouter's dollar figure next to its mark in the bar ("bars" style), or "".
     /// Zero spend draws nothing (mark only).
     public static func barDollarsText(_ provider: Provider?, history: CycleHistory = .empty,
-                                      warn: Double = defaultWarn, critical: Double = defaultCritical) -> String {
+                                      warn: Double = defaultWarn, critical: Double = defaultCritical,
+                                      pace: Pace? = nil) -> String {
         if isAccountWide(provider) {
             // Credits left; without /credits, this month's spend.
             if let credits = creditsLeft(provider) { return Format.currency(credits) }
@@ -313,21 +381,23 @@ public enum Meters {
             return spend.isFinite && spend > 0 ? Format.currency(spend) : ""
         }
         guard provider?.id == .openrouter,
-              let w = windowsFor(provider, history: history, warn: warn, critical: critical).first,
+              let w = windowsFor(provider, history: history, warn: warn, critical: critical, pace: pace).first,
               w.mode == .dollars, let spend = w.spend, spend > 0 else { return "" }
         return Format.currency(spend)
     }
 
     /// Color of OpenRouter's bar figure: the money window's, or normal account-wide.
     public static func barDollarsColor(_ provider: Provider?, history: CycleHistory = .empty,
-                                       warn: Double = defaultWarn, critical: Double = defaultCritical) -> MeterState {
+                                       warn: Double = defaultWarn, critical: Double = defaultCritical,
+                                       pace: Pace? = nil) -> MeterState {
         if isAccountWide(provider) { return .normal }
-        return windowsFor(provider, history: history, warn: warn, critical: critical).first?.color ?? .normal
+        return windowsFor(provider, history: history, warn: warn, critical: critical, pace: pace).first?.color ?? .normal
     }
 
     public static func providerColor(_ provider: Provider?, history: CycleHistory = .empty,
-                                     warn: Double = defaultWarn, critical: Double = defaultCritical) -> MeterState {
-        let windows = windowsFor(provider, history: history, warn: warn, critical: critical)
+                                     warn: Double = defaultWarn, critical: Double = defaultCritical,
+                                     pace: Pace? = nil) -> MeterState {
+        let windows = windowsFor(provider, history: history, warn: warn, critical: critical, pace: pace)
         if windows.contains(where: { $0.limited }) { return .critical }
         // The most severe color among the live windows: critical, warning, then
         // OpenRouter's yellow (over its baseline, whatever its percent), then normal.
@@ -350,8 +420,9 @@ public enum Meters {
     }
 
     public static func isAlarming(_ provider: Provider?, history: CycleHistory = .empty,
-                                  warn: Double = defaultWarn, critical: Double = defaultCritical) -> Bool {
-        providerColor(provider, history: history, warn: warn, critical: critical) == .critical
+                                  warn: Double = defaultWarn, critical: Double = defaultCritical,
+                                  pace: Pace? = nil) -> Bool {
+        providerColor(provider, history: history, warn: warn, critical: critical, pace: pace) == .critical
     }
 
     /// Largest meter-mode percent across providers (the panel hero), nil when none.
@@ -364,5 +435,28 @@ public enum Meters {
             }
         }
         return top
+    }
+
+    /// The panel hero's color. Static: the threshold state of the highest meter
+    /// percent. Dynamic: the state of that same window (the worst one when several
+    /// share the top percent), so the figure and its color agree.
+    public static func heroState(_ providers: [Provider], history: CycleHistory = .empty,
+                                 warn: Double = defaultWarn, critical: Double = defaultCritical,
+                                 pace: Pace? = nil) -> MeterState {
+        guard let pace else {
+            guard let top = highestMeterPercent(providers, history: history, warn: warn, critical: critical) else { return .normal }
+            return stateOf(top, warn: warn, critical: critical)
+        }
+        func rank(_ s: MeterState) -> Int {
+            switch s { case .critical: return 2; case .warning: return 1; case .normal, .yellow: return 0 }
+        }
+        var best: MeterWindow?
+        for p in providers {
+            for w in windowsFor(p, history: history, pace: pace) where w.mode == .meter {
+                if let b = best, w.percent < b.percent || (w.percent == b.percent && rank(w.state) <= rank(b.state)) { continue }
+                best = w
+            }
+        }
+        return best?.state ?? .normal
     }
 }

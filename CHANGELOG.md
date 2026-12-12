@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Dynamic thresholds.** **Settings → Thresholds** can now color every
+  window by its pace instead of how full it is: the share used divided by the
+  share of the window's time gone. A window turns orange at a pace of 100%
+  (on course to run out exactly at its reset) and red at 150%; both are
+  adjustable. Nothing is colored until 15% of a window is used, and over the
+  last 15% of its time the color holds at the reading from before that point,
+  so spending what's left at the end doesn't light it up. Both shares are
+  adjustable too. It's all or nothing: either every window is colored by
+  pace or none is.
+- Every limit now carries its window's length (`windowMs` in `--json`), and
+  the panel caption shows the pace in dynamic mode.
+- The Settings window fits each tab's content instead of a fixed size, and the
+  Agents list shows every agent without scrolling.
 - American English spelling throughout the app and its documentation.
 
 ## 1.3.1 — 2026-12-02

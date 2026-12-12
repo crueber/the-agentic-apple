@@ -305,9 +305,11 @@ extension OpenRouterCollector {
                 }
                 used = Sanitize.number(k[field]) ?? 0
             }
+            let resetsAt = nextReset(reset, now: now)
             rows.append((monthly, Limit(key: key, label: name, short: "key",
-                                        percent: used / limit * 100, resetsAt: nextReset(reset, now: now),
-                                        limited: (remaining ?? 1) <= 0)))
+                                        percent: used / limit * 100, resetsAt: resetsAt,
+                                        limited: (remaining ?? 1) <= 0,
+                                        windowMs: PaceMath.intervalMs(reset ?? "", resetsAt: resetsAt))))
         }
         // Stable: equal spend keeps the API's order.
         let sorted = rows.enumerated().sorted { a, b in

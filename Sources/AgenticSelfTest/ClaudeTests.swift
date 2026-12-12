@@ -105,6 +105,9 @@ enum ClaudeTests {
         ], "seven_day": ["utilization": 1]])
         t.equal(scoped.map(\.key), ["weekly", "opus-5-1m-context", "opus-5-1m-context-session", "opus-5-1m-context-monthly"], "scoped keys unique + ranked")
         t.equal(scoped.map(\.label), ["Weekly (7-day)", "Opus 5 (1M context) Weekly", "Opus 5 (1M context) Session", "Opus 5 (1M context) Monthly"], "scoped labels")
+        t.equal(Array(scoped.prefix(3).map(\.windowMs)), [PaceMath.weekMs, PaceMath.weekMs, PaceMath.sessionMs], "window lengths")
+        t.near(scoped[3].windowMs ?? 0, 30 * PaceMath.dayMs, 0, "monthly without a reset: 30 days")
+        t.equal(limits.first?.windowMs, PaceMath.sessionMs, "session is 5 h")
         t.equal(ClaudeCollector.limits(from: [:]).count, 0, "empty payload")
 
         // Two kinds landing on one window, and a flat bucket the scoped list

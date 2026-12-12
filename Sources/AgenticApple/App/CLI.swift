@@ -59,9 +59,12 @@ enum CLI {
             return 1
         case "--text":
             guard let collected = collect(fixture: fixture) else { return 1 }
-            let (providers, history) = collected
+            let (providers, history, locks) = collected
             let s = SettingsSnapshot.read(AppInfo.defaults)
+            let now = fixture ? PreviewFixture.now : Date().timeIntervalSince1970 * 1000
             var state = DisplayState()
+            state.now = now
+            state.pace = s.pace(now: now, locks: locks)
             state.providers = providers
             state.history = history
             state.order = s.providerOrder
@@ -73,9 +76,9 @@ enum CLI {
             return 0
         case "--json":
             guard let collected = collect(fixture: fixture) else { return 1 }
-            let (providers, history) = collected
+            let (providers, history, locks) = collected
             let s = SettingsSnapshot.read(AppInfo.defaults)
-            print(json(providers: providers, history: history, settings: s,
+            print(json(providers: providers, history: history, locks: locks, settings: s,
                        now: fixture ? PreviewFixture.now : Date().timeIntervalSince1970 * 1000))
             return 0
         case "--render-preview":
@@ -104,16 +107,17 @@ enum CLI {
         }
     }
 
-    /// Collect once (blocking). History comes from the app's cache, read-only,
-    /// so OpenRouter's figures match the bar. nil (after printing an error) when
+    /// Collect once (blocking). History and the pace locks come from the app's
+    /// cache, read-only, so OpenRouter's figures and the colors match the bar. nil (after printing an error) when
     /// the collection does not finish within `collectTimeout`.
     static let collectTimeout: TimeInterval = 120
 
-    static func collect(fixture: Bool) -> ([Provider], CycleHistory)? {
-        if fixture { return (PreviewFixture.providers, .empty) }
+    static func collect(fixture: Bool) -> ([Provider], CycleHistory, PaceLocks)? {
+        if fixture { return (PreviewFixture.providers, .empty, .empty) }
         let now = Date()
         let cached = UsageCache.read(from: AppInfo.cacheURL, now: now.timeIntervalSince1970 * 1000)
         let history = cached?.history ?? .empty
+        let locks = cached?.paceLocks ?? .empty
         let baseline = cached?.providers.first { $0.id == .openrouter }?.money?.baseline
         let settings = SettingsSnapshot.read(AppInfo.defaults)
         let box = ResultBox()
@@ -132,7 +136,10 @@ enum CLI {
             return nil
         }
         let fresh = box.get()
-        return (fresh, history.advanced(withFresh: fresh.first { $0.id == .openrouter }, now: now.timeIntervalSince1970 * 1000))
+        let nowMs = now.timeIntervalSince1970 * 1000
+        let advanced = history.advanced(withFresh: fresh.first { $0.id == .openrouter }, now: nowMs)
+        return (fresh, advanced,
+                locks.updated(with: fresh, history: advanced, rule: settings.paceRule, now: nowMs))
     }
 
     final class ResultBox: @unchecked Sendable {
@@ -152,6 +159,11 @@ enum CLI {
         var state, color, mode: String
         var value: String
         var caption: String
+        /// Window length (ms), 0 when unknown.
+        var windowMs: Double
+        /// Dynamic thresholds only: the pace the color came from.
+        var pace: Double?
+        var paceLocked: Bool
     }
 
     struct ProviderOut: Encodable {
@@ -186,16 +198,19 @@ enum CLI {
         var providers: [ProviderOut]
     }
 
-    static func json(providers: [Provider], history: CycleHistory, settings: SettingsSnapshot, now: Double) -> String {
+    static func json(providers: [Provider], history: CycleHistory, locks: PaceLocks = .empty,
+                     settings: SettingsSnapshot, now: Double) -> String {
         let warn = Double(settings.warnPercent), critical = Double(settings.criticalPercent)
+        let pace = settings.pace(now: now, locks: locks)
         // UsageCache.slim re-sanitizes every string; providers never carry key material.
         let out = providers.map(UsageCache.slim).map { p in
             ProviderOut(provider: p, shown: settings.visibility[p.id] != false,
-                        windows: Meters.windowsFor(p, history: history, warn: warn, critical: critical).map { w in
+                        windows: Meters.windowsFor(p, history: history, warn: warn, critical: critical, pace: pace).map { w in
                             WindowOut(key: w.key, label: w.label, short: w.short, detail: w.detail,
                                       percent: w.percent, resetsAt: w.resetsAt, stale: w.stale, limited: w.limited,
                                       state: w.state.rawValue, color: w.color.rawValue, mode: w.mode.rawValue,
-                                      value: Summary.windowValueText(w), caption: Summary.windowCaption(w, now: now))
+                                      value: Summary.windowValueText(w), caption: Summary.windowCaption(w, now: now),
+                                      windowMs: w.windowMs, pace: w.pace, paceLocked: w.paceLocked)
                         })
         }
         let encoder = JSONEncoder()

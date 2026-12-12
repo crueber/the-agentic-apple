@@ -7,11 +7,17 @@ import SwiftUI
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     init(settings: AppSettings, store: Store, updater: Updater) {
         let controller = NSHostingController(rootView: SettingsView(settings: settings, store: store, updater: updater))
+        // The window takes the selected tab's size (AppKit keeps its top edge in place),
+        // so switching tabs or threshold modes never leaves empty space.
+        controller.sizingOptions = [.preferredContentSize]
         let window = NSWindow(contentViewController: controller)
         window.title = "\(AppInfo.name) Settings"
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.isReleasedWhenClosed = false
         window.setFrameAutosaveName("AgenticAppleSettings")
+        // A frame saved by an older build may carry an older size: keep its
+        // place, but size the window to the current content.
+        window.setContentSize(controller.view.fittingSize)
         super.init(window: window)
         window.delegate = self
     }

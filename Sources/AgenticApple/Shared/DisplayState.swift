@@ -11,6 +11,9 @@ struct DisplayState: Equatable {
     var visibility: [ProviderID: Bool] = [:]
     var warn: Double = 70
     var critical: Double = 90
+    /// Dynamic thresholds (`dynamicThresholds`): every window is colored by pace;
+    /// nil = the static `warn`/`critical` above.
+    var pace: Pace?
     var showActivity = true
     /// OpenRouter account-wide: key rows listed in the panel (`openrouterKeyRows`).
     var openrouterKeyRows = 3
@@ -39,16 +42,15 @@ struct DisplayState: Equatable {
     func isShown(_ id: ProviderID) -> Bool { visibility[id] != false }
 
     func windows(_ p: Provider) -> [MeterWindow] {
-        Meters.windowsFor(p, history: history, warn: warn, critical: critical, keyRows: openrouterKeyRows)
+        Meters.windowsFor(p, history: history, warn: warn, critical: critical, keyRows: openrouterKeyRows, pace: pace)
     }
 
     var heroPercent: String {
-        Summary.heroPercentText(barProviders, history: history, warn: warn, critical: critical)
+        Summary.heroPercentText(barProviders, history: history, warn: warn, critical: critical, pace: pace)
     }
 
     var heroPercentState: MeterState {
-        guard let top = Meters.highestMeterPercent(barProviders, history: history, warn: warn, critical: critical) else { return .normal }
-        return Meters.stateOf(top, warn: warn, critical: critical)
+        Meters.heroState(barProviders, history: history, warn: warn, critical: critical, pace: pace)
     }
 
     var heroMeta: String {
@@ -75,17 +77,17 @@ struct DisplayState: Equatable {
 
     var tooltip: String {
         if !barProviders.isEmpty {
-            return Summary.tooltip(barProviders, history: history, now: now, warn: warn, critical: critical)
+            return Summary.tooltip(barProviders, history: history, now: now, warn: warn, critical: critical, pace: pace)
         }
         return availableProviders.isEmpty ? Summary.noAgents : Summary.allHiddenTooltip
     }
 
     /// One line per shown agent ("Claude: 5h 18% · 7d 62%"), as the reference's `text` IPC.
     var textLines: [String] {
-        barProviders.map { $0.name + ": " + Summary.compactText($0, history: history, warn: warn, critical: critical) }
+        barProviders.map { $0.name + ": " + Summary.compactText($0, history: history, warn: warn, critical: critical, pace: pace) }
     }
 
     var isAlarming: Bool {
-        barProviders.contains { Meters.isAlarming($0, history: history, warn: warn, critical: critical) }
+        barProviders.contains { Meters.isAlarming($0, history: history, warn: warn, critical: critical, pace: pace) }
     }
 }

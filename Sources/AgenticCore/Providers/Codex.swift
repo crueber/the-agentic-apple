@@ -276,6 +276,8 @@ public struct CodexCollector: ProviderCollector {
         var percent: Double
         var resetsAt: Double   // epoch ms, 0 when unknown
         var title: String?
+        /// `windowDurationMins` in ms; the spend cap's month. nil when unknown.
+        var windowMs: Double? = nil
     }
 
     struct RPCResult {
@@ -407,7 +409,8 @@ public struct CodexCollector: ProviderCollector {
         }
         let reset = Sanitize.number(window["resetsAt"]) ?? 0
         return (RawLimit(label: label, percent: Sanitize.clamp(used, 0, 100),
-                         resetsAt: reset > 0 ? (reset * 1000).rounded() : 0, title: nil), mins)
+                         resetsAt: reset > 0 ? (reset * 1000).rounded() : 0, title: nil,
+                         windowMs: mins > 0 ? mins * 60_000 : nil), mins)
     }
 
     static func windowTitle(_ minutes: Double) -> String {
@@ -469,8 +472,11 @@ public struct CodexCollector: ProviderCollector {
             return nil
         }
         let reset = Sanitize.number(snapshot["resetsAt"]) ?? 0
+        // The cap names no period; a seat's spend is billed monthly, so the month to its reset.
+        let resetsAt = reset > 0 ? (reset * 1000).rounded() : 0
         return RawLimit(label: "Spend limit", percent: Sanitize.clamp(share, 0, 1) * 100,
-                        resetsAt: reset > 0 ? (reset * 1000).rounded() : 0, title: "Spend limit")
+                        resetsAt: resetsAt, title: "Spend limit",
+                        windowMs: resetsAt > 0 ? PaceMath.monthMs(endingAt: resetsAt) : nil)
     }
 
     /// The cap is the account's: read once, general bucket first, legacy view last.
@@ -542,7 +548,7 @@ public struct CodexCollector: ProviderCollector {
             : base == "weekly" && !scoped ? "Weekly (7-day)"
             : label
         return Limit(key: (scoped ? "scoped-" : "") + base, label: detail, short: short,
-                     percent: entry.percent, resetsAt: entry.resetsAt)
+                     percent: entry.percent, resetsAt: entry.resetsAt, windowMs: entry.windowMs)
     }
 
     static func rank(_ key: String) -> Int {

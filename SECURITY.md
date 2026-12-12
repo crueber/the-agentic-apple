@@ -292,8 +292,10 @@ app runs whatever executable you point it at.
 - `~/Library/Caches/com.crueber.agentic-apple/` — directory mode `0700`,
   files `0600`, written atomically:
   - `usage.json`: displayed numbers, plan labels, statuses, hints and errors
-    (sanitized), reset times, activity counts, the masked OpenRouter key label,
-    and the OpenRouter previous-cycle baseline;
+    (sanitized), reset times and window lengths, activity counts, the masked
+    OpenRouter key label, the OpenRouter previous-cycle baseline, and dynamic
+    thresholds' held readings (`paceLocks`: agent id, window key, reset time,
+    percent used and share of time elapsed);
   - `claude-activity.json`: today's incremental transcript scan — transcript
     file paths, sizes, byte offsets, counts and 64-bit FNV hashes of message and
     request ids. No text.

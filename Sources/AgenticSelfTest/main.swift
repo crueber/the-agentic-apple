@@ -5,6 +5,7 @@ let t = TestRun(filter: filter)
 
 let suites: [(String, (TestRun) async -> Void)] = [
     ("Logic", LogicTests.run),
+    ("Pace", PaceTests.run),
     ("OpenRouter", OpenRouterTests.run),
     ("OpenCode", OpenCodeTests.run),
     ("Grok", GrokTests.run),

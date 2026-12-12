@@ -145,6 +145,18 @@ public struct GrokCollector: ProviderCollector {
             expired: nowMs >= endMs)
     }
 
+    /// The plan pool's length: its own start to its end when the snapshot has
+    /// both, else the period type's (month to the reset, a day, a week).
+    static func periodMs(_ snapshot: Snapshot) -> Double {
+        if snapshot.periodStart > 0, snapshot.resetsAt > snapshot.periodStart {
+            return snapshot.resetsAt - snapshot.periodStart
+        }
+        let value = snapshot.periodType.uppercased()
+        if value.contains("MONTH") { return PaceMath.monthMs(endingAt: snapshot.resetsAt) }
+        if value.contains("DAY") { return PaceMath.dayMs }
+        return PaceMath.weekMs
+    }
+
     /// The panel title and bar label for the plan pool's period.
     static func period(_ periodType: String) -> (short: String, detail: String) {
         let value = periodType.uppercased()
@@ -290,7 +302,7 @@ public struct GrokCollector: ProviderCollector {
         let period = period(snapshot.periodType)
         provider.limits.append(Limit(key: "weekly", label: period.detail, short: period.short,
                                      percent: snapshot.usedPercent, resetsAt: snapshot.resetsAt,
-                                     stale: snapshot.expired))
+                                     stale: snapshot.expired, windowMs: periodMs(snapshot)))
 
         if let bot {
             provider.limits.append(botLimit(bot, nowMs: nowMs))
@@ -311,6 +323,6 @@ public struct GrokCollector: ProviderCollector {
         let elapsed = bot.resetsAt > 0 && nowMs >= bot.resetsAt
         return Limit(key: "bot", label: "Grok Bot weekly", short: "bot",
                      percent: bot.percent, resetsAt: Sanitize.dateMs(bot.resetsAt),
-                     stale: expired || elapsed)
+                     stale: expired || elapsed, windowMs: PaceMath.weekMs, readAt: bot.readAt)
     }
 }

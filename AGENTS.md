@@ -34,7 +34,8 @@ from Omarchy's `omarchy-agent-usage-claude` / `omarchy-agent-usage-codex`
   - `Logic/` — each file's header lists its public API and constants:
     `State` (meter state, windows, OpenRouter window), `Ordering`,
     `OpenRouterHistory` (cycle baseline), `Merge`, `Schedule`, `Format`,
-    `Summary` (bar text, tooltip, captions), `Cache`, `MenuBarPlacement`
+    `Summary` (bar text, tooltip, captions), `Pace` (dynamic thresholds:
+    `PaceRule`, `Pace`, `PaceLocks`, `PaceMath`), `Cache`, `MenuBarPlacement`
     (`keepLeftmost`: is another item left of ours, recreation throttle).
   - `Providers/` — one collector per agent, plus `Collector` (runs all six
     concurrently), `Shell` (process runner, `SearchPath`), `HTTP`
@@ -89,9 +90,14 @@ from Omarchy's `omarchy-agent-usage-claude` / `omarchy-agent-usage-codex`
 
 Every collector returns a `Provider`:
 `{ id, name, available, tier, status, hint, error, source, limits[{ key, label,
-short, percent, resetsAt, limited, stale }], activity{ period, prompts, tokens },
-money?, budgets[], readAt }`. `percent` is 0–100, `resetsAt` and `readAt` are
-epoch milliseconds (0 = unknown). OpenRouter's window is derived from `money`
+short, percent, resetsAt, limited, stale, windowMs? }], activity{ period, prompts, tokens },
+money?, budgets[{ label, spend, limit, percent, resetsAt?, windowMs? }], readAt }`.
+`percent` is 0–100, `resetsAt` and `readAt` are
+epoch milliseconds (0 = unknown). `windowMs` is the window's length in ms (nil =
+unknown); every collector sets it where its source allows (`PaceMath.sessionMs`,
+`weekMs`, `dayMs`, `monthMs(endingAt:)` = the calendar month up to the reset,
+Codex's `windowDurationMins`, Grok's period start→end), and direct and local
+paths must agree on it (parity tests). OpenRouter's window is derived from `money`
 and the cycle history in `Logic/State.swift`; with an inference key its
 `limits` stay empty. With a management key, `money.label` is
 `Money.accountWideLabel` ("All keys", Σ `usage_monthly`, no limit) and
@@ -182,6 +188,15 @@ Codex windows: general buckets map to `session` / `weekly` / `review` /
    percentages carry `MeterState` colors. Color rules live in
    `Meters` (`Logic/State.swift`): critical ≥ `criticalPercent` or `limited`,
    warning ≥ `warnPercent`, OpenRouter yellow when over the previous cycle.
+   With `dynamicThresholds` every window is colored by pace instead
+   (`Logic/Pace.swift`, all or nothing — never a per-window mix): pace = used % ÷
+   elapsed % at the provider's `readAt`; critical when `limited`, a capped window
+   is at 100%, or pace ≥ `paceCriticalPercent`; warning at pace ≥
+   `paceWarnPercent`; normal under `paceIgnoreUsagePercent` used or without a
+   length/reset. Over a window's last `paceLockTimePercent` of time the reading
+   from just before that point (`PaceLocks`, recorded by the Store after every
+   fetch and kept in `usage.json` as `paceLocks`) decides. `Meters`/`Summary`
+   take `pace: Pace?` (nil = static) next to `warn`/`critical`.
 7. **OpenRouter history** keeps one current and up to 12 completed cycles
    (`completed`, most recent first; `previous` = the first); a cycle is kept
    only when observed within six hours of its end. The per-key view uses
@@ -202,7 +217,11 @@ Codex windows: general buckets map to `session` / `weekly` / `review` /
    (`Logic/MenuBarPlacement`; checked on `runningApplications` changes, wake,
    screen changes and every 30 s; throttled, and suspended until the next app
    launch when a recreation doesn't reach the left end); macOS 26 ignores a saved position for the left
-   end, and new items always land leftmost), `antigravityHome` (string, default `""`), `openrouterKeyRows` (int 0–12,
+   end, and new items always land leftmost), `antigravityHome` (string, default `""`),
+   `dynamicThresholds` (bool, default false), `paceWarnPercent` (int 50–400,
+   default 100), `paceCriticalPercent` (int 50–400, default 150),
+   `paceIgnoreUsagePercent` (int 0–60, default 15), `paceLockTimePercent` (int
+   0–50, default 15), `openrouterKeyRows` (int 0–12,
    default 3) and `openrouterAverageMonths` (int 0–12, default 2; 0 = usage
    meter off — the only source of truth, the Settings toggle is `> 0`) are
    this app's own additions. Changing `openrouterAverageMonths` triggers a
@@ -288,7 +307,8 @@ redacted: never print, log, cache or commit real tokens, keys, emails, project
 IDs, workspace names or personal usage figures.
 
 Cache: `~/Library/Caches/com.crueber.agentic-apple/{usage,claude-activity}.json`;
-neither may ever contain key material or text.
+neither may ever contain key material or text. `usage.json` also holds
+`paceLocks` (provider id, limit key, reset time, percent, elapsed share).
 
 ## Adding a provider
 

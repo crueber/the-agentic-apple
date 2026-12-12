@@ -321,6 +321,9 @@ extension GrokTests {
             t.equal(p.limits.map(\.short), viaLog.limits.map(\.short), "parity: shorts")
             t.equal(p.limits.map(\.percent), viaLog.limits.map(\.percent), "parity: percents")
             t.equal(p.limits.map(\.resetsAt), viaLog.limits.map(\.resetsAt), "parity: resets")
+            t.equal(p.limits.map(\.windowMs), viaLog.limits.map(\.windowMs), "parity: window lengths")
+            t.check(p.limits.allSatisfy { ($0.windowMs ?? 0) > 0 }, "plan pool and Bot both have a length")
+            t.equal(p.limits.last?.windowMs, PaceMath.weekMs, "Grok Bot is weekly")
             t.equal(p.tier, viaLog.tier, "parity: tier")
             t.equal(p.activity, viaLog.activity, "activity stays local on both paths")
         }

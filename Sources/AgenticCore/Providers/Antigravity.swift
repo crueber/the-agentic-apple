@@ -892,6 +892,18 @@ public struct AntigravityCollector: ProviderCollector {
                          shortPrefix: String(key.prefix(8)), rank: 3)
     }
 
+    /// A classified window's length; nil for one `classifyWindow` couldn't name.
+    /// (Model-config quotas carry no window at all, so they stay nil too.)
+    static func windowLength(_ key: String, resetsAt: Double) -> Double? {
+        switch key {
+        case "session": return PaceMath.sessionMs
+        case "weekly": return PaceMath.weekMs
+        case "daily": return PaceMath.dayMs
+        case "monthly": return PaceMath.monthMs(endingAt: resetsAt)
+        default: return nil
+        }
+    }
+
     private static func classifyWindow(window: String, displayName: String, id: String) -> (key: String, label: String, short: String, rank: Int) {
         let probe = (window + " " + displayName + " " + id).lowercased()
         if probe.contains("5h") || probe.contains("5-hour") || probe.contains("five_hour") || probe.contains("session") {
@@ -960,7 +972,8 @@ public struct AntigravityCollector: ProviderCollector {
                 guard keys.insert(key).inserted else { continue }
                 let limit = Limit(key: key, label: Sanitize.plain(label, max: 80),
                                   short: Sanitize.plain(short, max: 14),
-                                  percent: used, resetsAt: resetsAt, limited: limited)
+                                  percent: used, resetsAt: resetsAt, limited: limited,
+                                  windowMs: windowLength(win.key, resetsAt: resetsAt))
                 ranked.append((meta.rank, win.rank, ranked.count, limit))
             }
         }

@@ -2,13 +2,14 @@ import Foundation
 
 /// The last good result on disk, painted immediately on launch (README "How it
 /// fetches"). Same document shape as the reference plugin:
-/// `{ version: 1, fetchedAt, attemptedAt, failures, error, data: { providers }, history }`.
+/// `{ version: 1, fetchedAt, attemptedAt, failures, error, data: { providers }, history }`,
+/// plus this app's `paceLocks` (dynamic thresholds' pre-lock readings, `Logic/Pace.swift`).
 /// Providers carry no key material (OpenRouter keys are only ever a masked label).
 ///
 /// Public API:
 /// - `struct UsageCache: Equatable { providers: [Provider]; history: CycleHistory;
-///    fetchedAt: Double; attemptedAt: Double; failures: Int; error: String }`
-///   - `init(providers:history:fetchedAt:attemptedAt:failures:error:)` (all defaulted)
+///    fetchedAt: Double; attemptedAt: Double; failures: Int; error: String; paceLocks: PaceLocks }`
+///   - `init(providers:history:fetchedAt:attemptedAt:failures:error:paceLocks:)` (all defaulted)
 ///   - `static let version = 1`
 ///   - `func serialize() -> String`                      JSON + "\n"
 ///   - `static func parse(_ raw: String, now: Double) -> UsageCache?`
@@ -31,15 +32,17 @@ public struct UsageCache: Equatable, Sendable {
     public var attemptedAt: Double
     public var failures: Int
     public var error: String
+    public var paceLocks: PaceLocks
 
     public init(providers: [Provider] = [], history: CycleHistory = .empty, fetchedAt: Double = 0,
-                attemptedAt: Double = 0, failures: Int = 0, error: String = "") {
+                attemptedAt: Double = 0, failures: Int = 0, error: String = "", paceLocks: PaceLocks = .empty) {
         self.providers = providers
         self.history = history
         self.fetchedAt = fetchedAt
         self.attemptedAt = attemptedAt
         self.failures = failures
         self.error = error
+        self.paceLocks = paceLocks
     }
 
     public static func defaultURL(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
@@ -65,7 +68,8 @@ public struct UsageCache: Equatable, Sendable {
             let short = Sanitize.plain(l.short, max: 16)
             return Limit(key: key, label: label.isEmpty ? key : label, short: short.isEmpty ? key : short,
                          percent: l.percent, resetsAt: max(0, finite(l.resetsAt)),
-                         limited: l.limited, stale: l.stale, amount: l.amount)
+                         limited: l.limited, stale: l.stale, amount: l.amount, windowMs: l.windowMs,
+                         readAt: l.readAt.map { max(0, finite($0)) })
         }
         p.activity = Activity(period: provider.activity.period == "week" ? "week" : "today",
                               prompts: provider.activity.prompts, tokens: provider.activity.tokens)
@@ -87,7 +91,8 @@ public struct UsageCache: Equatable, Sendable {
         }
         p.budgets = provider.budgets.prefix(12).map { b in
             Budget(label: Sanitize.plain(b.label, max: 80), spend: max(0, finite(b.spend)),
-                   limit: max(0, finite(b.limit)), percent: b.percent)
+                   limit: max(0, finite(b.limit)), percent: b.percent,
+                   resetsAt: b.resetsAt, windowMs: b.windowMs)
         }
         p.readAt = max(0, finite(provider.readAt))
         return p
@@ -103,6 +108,7 @@ public struct UsageCache: Equatable, Sendable {
         var error: String
         var data: Payload
         var history: CycleHistory
+        var paceLocks: PaceLocks
     }
 
     private struct Payload: Codable {
@@ -118,8 +124,9 @@ public struct UsageCache: Equatable, Sendable {
         var error: String
         var providers: [Provider]
         var history: CycleHistory
+        var paceLocks: PaceLocks
 
-        enum Keys: String, CodingKey { case version, fetchedAt, attemptedAt, failures, error, data, history }
+        enum Keys: String, CodingKey { case version, fetchedAt, attemptedAt, failures, error, data, history, paceLocks }
         enum DataKeys: String, CodingKey { case providers }
 
         init(from decoder: Decoder) throws {
@@ -130,6 +137,7 @@ public struct UsageCache: Equatable, Sendable {
             failures = (try? c.decode(Double.self, forKey: .failures)).map { $0.isFinite ? Int(Format.jsRound(Sanitize.clamp($0, 0, 1e6))) : 0 } ?? 0
             error = (try? c.decode(String.self, forKey: .error)) ?? ""
             history = (try? c.decode(CycleHistory.self, forKey: .history)) ?? .empty
+            paceLocks = (try? c.decode(PaceLocks.self, forKey: .paceLocks)) ?? .empty
             if let d = try? c.nestedContainer(keyedBy: DataKeys.self, forKey: .data),
                let list = try? d.decode([Lossy<Provider>].self, forKey: .providers) {
                 providers = list.compactMap(\.value)
@@ -150,7 +158,8 @@ public struct UsageCache: Equatable, Sendable {
             fetchedAt: Self.finite(fetchedAt), attemptedAt: Self.finite(attemptedAt),
             failures: max(0, failures), error: Sanitize.plain(error, max: 240),
             data: Payload(providers: providers.map(Self.slim)),
-            history: history.normalized())
+            history: history.normalized(),
+            paceLocks: paceLocks.normalized(now: Self.finite(attemptedAt)))
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         encoder.nonConformingFloatEncodingStrategy = .convertToString(positiveInfinity: "0", negativeInfinity: "0", nan: "0")
@@ -176,7 +185,8 @@ public struct UsageCache: Equatable, Sendable {
                           history: doc.history.normalized(),
                           fetchedAt: max(0, fetchedAt), attemptedAt: max(0, attemptedAt),
                           failures: max(0, doc.failures),
-                          error: Sanitize.plain(doc.error, max: 240))
+                          error: Sanitize.plain(doc.error, max: 240),
+                          paceLocks: doc.paceLocks.normalized(now: now))
     }
 
     // MARK: file I/O

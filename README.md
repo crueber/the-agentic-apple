@@ -506,7 +506,11 @@ Schedule and caching:
 
 ## Colors and thresholds
 
-Each meter follows its own window:
+Each meter follows its own window. **Settings → Thresholds** colors every
+window one of two ways — all by how full they are, or all by their pace, never
+a mix.
+
+**How full they are** (static, the default):
 
 1. **Red / critical** — at or above `criticalPercent` (default 90), or a window
    the source marks as limited.
@@ -514,6 +518,32 @@ Each meter follows its own window:
 3. **Yellow** — OpenRouter only: the current cycle is over the previous
    completed cycle.
 4. **Menu bar color** — everything else.
+
+**Their pace** (dynamic, `dynamicThresholds`): pace is the share of a window
+used divided by the share of its time gone. At 100% the window runs out
+exactly when it resets; 40% of a weekly limit two days in is a pace of 140%.
+
+1. **Red / critical** — a full window, one the source marks as limited, or a
+   pace at or above `paceCriticalPercent` (default 150).
+2. **Orange / warning** — a pace at or above `paceWarnPercent` (default 100).
+3. **Menu bar color** — until `paceIgnoreUsagePercent` (default 15) of the
+   window is used, so a quick start doesn't light it up; and for a window whose
+   length or reset time is unknown.
+4. Over the last `paceLockTimePercent` (default 15) of a window's time — the
+   last 45 minutes of a 5-hour session, the last 25.2 hours of a week — the
+   color holds at the reading from just before that point, so using up what's
+   left at the end neither colors nor clears it.
+5. **Yellow** — OpenRouter, as above. Its month is paced against its average
+   month, and a key limit against its reset period.
+
+Window lengths come from each source: 5-hour sessions, 7-day weeks, Codex's
+own window minutes, Grok's period start and end, and for monthly windows the
+calendar month up to the reset. A Codex seat's spend cap and OpenCode's
+console budgets name no period of their own and are taken as monthly.
+Antigravity quotas read from its model list carry no window, so they stay
+uncolored unless full. The panel's caption shows each window's pace
+(*pace 140%*, *(held)* during the last stretch), and `agentic-apple --json`
+adds `windowMs`, `pace` and `paceLocked` to every window.
 
 `warningColor` and `criticalColor` override the built-in orange and red
 (tuned separately for light and dark menu bars); empty values keep the
@@ -756,7 +786,7 @@ Open **Settings…** from the menu or the panel. It has five panes:
 | --- | --- |
 | **General** | Menu bar style (Meters, Percentages, Marks only); refresh interval (1 minute to 1 hour); local-activity line; Launch at login |
 | **Agents** | All six agents with drag handles and show switches, whether each is detected on this Mac, **Reset Order** |
-| **Thresholds** | Warning and critical sliders, warning and critical colors (**Use Default** clears them), a live preview |
+| **Thresholds** | Color by how full a window is (warning and critical sliders) or by its pace (warning and critical pace, the usage to ignore at the start, the share of time to hold at the end); warning and critical colors (**Use Default** clears them); a live preview |
 | **Advanced** | OpenRouter management key (**Save**, **Remove**, stored in the Keychain); paths to `opencode` and `codex`; Grok home, Grok Bot cache, Antigravity home, OpenCode auth file; **Reveal Cache in Finder**, **Clear Cache** |
 | **About** | Version and links |
 
@@ -797,6 +827,11 @@ Use the types shown: a `show…` key written as a string reads as *shown*.
 | `refreshIntervalSec` | int | `300` | Automatic refresh, clamped to 60–3600 |
 | `warnPercent` | int | `70` | Warning threshold, 0–100 |
 | `criticalPercent` | int | `90` | Critical threshold, 0–100 |
+| `dynamicThresholds` | bool | `false` | Color every window by its pace instead of the two thresholds above (see [Colors and thresholds](#colors-and-thresholds)) |
+| `paceWarnPercent` | int | `100` | Dynamic: pace that turns a window orange, 50–400 |
+| `paceCriticalPercent` | int | `150` | Dynamic: pace that turns a window red, 50–400 |
+| `paceIgnoreUsagePercent` | int | `15` | Dynamic: share of a window used before it can be colored, 0–60 |
+| `paceLockTimePercent` | int | `15` | Dynamic: last share of a window's time over which the color holds, 0–50 |
 | `warningColor` | string | `""` | `#rrggbb`; empty uses the built-in orange |
 | `criticalColor` | string | `""` | `#rrggbb`; empty uses the built-in red |
 | `showActivity` | bool | `true` | Show the local-activity line per agent |
@@ -890,9 +925,10 @@ after `-w`, so `security` asks for it instead of taking it on the command line).
   local API.
 - **Cache:** `~/Library/Caches/com.crueber.agentic-apple/`, a mode-`0700`
   directory with two mode-`0600` files:
-  - `usage.json` — displayed numbers, plan labels, statuses, reset times,
-    today's activity counts, the masked OpenRouter key label and the OpenRouter
-    cycle baseline;
+  - `usage.json` — displayed numbers, plan labels, statuses, reset times and
+    window lengths, today's activity counts, the masked OpenRouter key label,
+    the OpenRouter cycle baseline and, per window, the reading from just before
+    its last stretch (for dynamic thresholds);
   - `claude-activity.json` — the incremental transcript scan for today: the
     paths of today's transcript files, byte offsets, counts and 64-bit hashes
     of message ids.

@@ -13,13 +13,16 @@ import AgenticCore
 ///   the attempt counts as failed, but no new collection starts until the
 ///   abandoned one has really finished (its late result is still merged);
 /// - a fresh result is merged over the previous one (`ProviderMerge`), OpenRouter's
-///   cycle history advances, and the cache is written after every attempt;
+///   cycle history advances, the dynamic thresholds' pre-lock readings are
+///   recorded (`PaceLocks`, always, so switching modes mid-window has them), and
+///   the cache is written after every attempt;
 /// - manual refresh at most every 30 s, automatic every `refreshIntervalSec`,
 ///   failures back off 1 → 10 min; refresh on wake and when the panel opens stale.
 @MainActor
 final class Store: ObservableObject {
     @Published private(set) var providers: [Provider] = []
     @Published private(set) var history: CycleHistory = .empty
+    @Published private(set) var paceLocks: PaceLocks = .empty
     @Published private(set) var lastFetchMs: Double = 0
     @Published private(set) var lastAttemptMs: Double = 0
     @Published private(set) var failures = 0
@@ -131,6 +134,7 @@ final class Store: ObservableObject {
         lastAttemptMs = max(lastAttemptMs, cached.attemptedAt)
         failures = max(failures, cached.failures)
         history = cached.history
+        paceLocks = cached.paceLocks
         lastError = cached.error
         if !cached.providers.isEmpty { providers = cached.providers }
         now = nowMs
@@ -138,7 +142,8 @@ final class Store: ObservableObject {
 
     private func writeCache() {
         let cache = UsageCache(providers: providers, history: history, fetchedAt: lastFetchMs,
-                               attemptedAt: lastAttemptMs, failures: failures, error: lastError)
+                               attemptedAt: lastAttemptMs, failures: failures, error: lastError,
+                               paceLocks: paceLocks)
         try? cache.write(to: cacheURL)
     }
 
@@ -250,6 +255,7 @@ final class Store: ObservableObject {
         let merged = ProviderMerge.merge(previous: providers, fresh: fresh)
         providers = merged
         history = history.advanced(withFresh: fresh.first { $0.id == .openrouter }, now: t)
+        paceLocks = paceLocks.updated(with: merged, history: history, rule: settings.paceRule, now: t)
         // A global failure (for backoff) is every detected agent failing at once —
         // typically no network. One agent's error is shown on its own row instead.
         let available = merged.filter(\.available)
@@ -361,6 +367,7 @@ final class Store: ObservableObject {
         collector = makeCollector()
         providers = []
         history = .empty
+        paceLocks = .empty
         lastFetchMs = 0
         lastAttemptMs = 0
         clearManualCooldown()
@@ -386,6 +393,8 @@ final class Store: ObservableObject {
         s.visibility = settings.visibility
         s.warn = Double(settings.warnPercent)
         s.critical = Double(settings.criticalPercent)
+        s.pace = settings.dynamicThresholds
+            ? Pace(rule: settings.paceRule, now: now, locks: paceLocks) : nil
         s.showActivity = settings.showActivity
         s.openrouterKeyRows = settings.openrouterKeyRows
         s.barStyle = settings.barStyle

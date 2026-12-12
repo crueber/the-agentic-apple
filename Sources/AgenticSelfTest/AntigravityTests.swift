@@ -443,6 +443,7 @@ enum AntigravityTests {
         t.equal(liveLimits.map(\.short), ["5h", "7d"], "live shape shorts")
         t.near(liveLimits[0].percent, 60, 0.01, "live Gemini 5h used percent")
         t.near(liveLimits[1].percent, 16, 0.01, "live Gemini weekly used percent")
+        t.equal(liveLimits.map(\.windowMs), [PaceMath.sessionMs, PaceMath.weekMs], "window lengths from the window names")
     }
 }
 
@@ -471,6 +472,7 @@ extension AntigravityTests {
         t.equal(viaCLI.map(\.percent), viaCloud.map(\.percent), "parity: percents")
         t.equal(viaCLI.map(\.resetsAt), viaCloud.map(\.resetsAt), "parity: resets")
         t.equal(viaCLI.map(\.limited), viaCloud.map(\.limited), "parity: limited")
+        t.equal(viaCLI.map(\.windowMs), viaCloud.map(\.windowMs), "parity: window lengths")
         t.equal(AntigravityCollector.limitsFromCLIUsage(Data(#"{"command":{"name":"help","data":{}}}"#.utf8)), nil,
                 "another command's answer is ignored")
         t.equal(AntigravityCollector.limitsFromCLIUsage(Data("not json".utf8)), nil, "garbage ignored")

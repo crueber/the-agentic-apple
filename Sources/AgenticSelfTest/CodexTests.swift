@@ -350,6 +350,9 @@ extension CodexTests {
             t.equal(p.limits.map(\.short), viaServer.limits.map(\.short), "parity: shorts")
             t.equal(p.limits.map(\.percent), viaServer.limits.map(\.percent), "parity: percents")
             t.equal(p.limits.map(\.resetsAt), viaServer.limits.map(\.resetsAt), "parity: resets")
+            t.equal(p.limits.map(\.windowMs), viaServer.limits.map(\.windowMs), "parity: window lengths")
+            t.equal(viaServer.limits.map(\.windowMs), [5 * PaceMath.hourMs, PaceMath.weekMs, PaceMath.weekMs, PaceMath.weekMs],
+                    "windowDurationMins → ms")
             t.equal(p.tier, viaServer.tier, "parity: tier")
         }
 
@@ -364,6 +367,9 @@ extension CodexTests {
             t.equal(p.limits.map(\.key), viaServer.limits.map(\.key), "spend parity: keys")
             t.equal(p.limits.map(\.percent), viaServer.limits.map(\.percent), "spend parity: percent")
             t.equal(p.limits.map(\.resetsAt), viaServer.limits.map(\.resetsAt), "spend parity: reset")
+            t.equal(p.limits.map(\.windowMs), viaServer.limits.map(\.windowMs), "spend parity: window")
+            t.check(p.limits.allSatisfy { $0.resetsAt == 0 || ($0.windowMs ?? 0) >= 28 * PaceMath.dayMs },
+                    "the spend cap is paced over the month to its reset")
         }
 
         // Expired token: no request at all, the app-server runs (and may renew Codex's own sign-in).

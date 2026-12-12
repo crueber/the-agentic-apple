@@ -50,18 +50,18 @@ struct BarChip: View {
             switch state.barStyle {
             case .bars where Meters.isAccountWide(provider):
                 // Account-wide OpenRouter: credits left, then this month's meter (when it has a baseline).
-                let dollars = Meters.barDollarsText(provider, history: state.history, warn: state.warn, critical: state.critical)
+                let dollars = Meters.barDollarsText(provider, history: state.history, warn: state.warn, critical: state.critical, pace: state.pace)
                 if !dollars.isEmpty {
                     Text(dollars)
                         .font(.system(size: 11, weight: .medium).monospacedDigit())
                         .foregroundStyle(state.palette.color(.normal, scheme))
                 }
                 ForEach(Array(Meters.barMeters(provider, history: state.history, warn: state.warn,
-                                               critical: state.critical).enumerated()), id: \.offset) { _, w in
+                                               critical: state.critical, pace: state.pace).enumerated()), id: \.offset) { _, w in
                     BarMeter(window: w, palette: state.palette)
                 }
             case .bars:
-                let meters = Meters.barMeters(provider, history: state.history, warn: state.warn, critical: state.critical)
+                let meters = Meters.barMeters(provider, history: state.history, warn: state.warn, critical: state.critical, pace: state.pace)
                 if !meters.isEmpty {
                     VStack(spacing: BarMetrics.meterSpacing) {
                         ForEach(Array(meters.enumerated()), id: \.offset) { _, w in
@@ -69,23 +69,23 @@ struct BarChip: View {
                         }
                     }
                 }
-                let dollars = Meters.barDollarsText(provider, history: state.history, warn: state.warn, critical: state.critical)
+                let dollars = Meters.barDollarsText(provider, history: state.history, warn: state.warn, critical: state.critical, pace: state.pace)
                 if !dollars.isEmpty {
-                    let color = Meters.barDollarsColor(provider, history: state.history, warn: state.warn, critical: state.critical)
+                    let color = Meters.barDollarsColor(provider, history: state.history, warn: state.warn, critical: state.critical, pace: state.pace)
                     Text(dollars)
                         .font(.system(size: 11, weight: .medium).monospacedDigit())
                         .foregroundStyle(state.palette.color(color, scheme))
                 }
             case .text where Meters.isAccountWide(provider):
                 // Account-wide OpenRouter: credits left, and this month's percent of the average.
-                Text(Summary.accountWideBarText(provider, history: state.history, warn: state.warn, critical: state.critical))
+                Text(Summary.accountWideBarText(provider, history: state.history, warn: state.warn, critical: state.critical, pace: state.pace))
                     .font(.system(size: 11, weight: .medium).monospacedDigit())
                     .lineLimit(1)
             case .text:
-                Text(Summary.compactText(provider, history: state.history, warn: state.warn, critical: state.critical))
+                Text(Summary.compactText(provider, history: state.history, warn: state.warn, critical: state.critical, pace: state.pace))
                     .font(.system(size: 11, weight: .medium).monospacedDigit())
                     .foregroundStyle(state.palette.color(Meters.providerColor(provider, history: state.history,
-                                                                                 warn: state.warn, critical: state.critical), scheme))
+                                                                                 warn: state.warn, critical: state.critical, pace: state.pace), scheme))
                     .lineLimit(1)
             case .icon:
                 EmptyView()
@@ -93,7 +93,7 @@ struct BarChip: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(provider.name))
-        .accessibilityValue(Text(Summary.compactText(provider, history: state.history, warn: state.warn, critical: state.critical)))
+        .accessibilityValue(Text(Summary.compactText(provider, history: state.history, warn: state.warn, critical: state.critical, pace: state.pace)))
     }
 }
 
