@@ -20,7 +20,7 @@ enum CLI {
       (no option)              start the menu bar app
       --text                   print one line per agent shown in the bar
       --json                   print every detected agent and its limit windows as JSON
-      --render-preview <dir>   write preview PNGs from invented data (bar and panel, light and dark)
+      --render-preview <dir>   write preview PNGs from invented data (bar, panel, social card)
       --unregister-login-item  remove the launch-at-login item (run from the installed app)
       --version                print the version
       --help                   show this help

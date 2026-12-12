@@ -70,8 +70,9 @@ from Omarchy's `omarchy-agent-usage-claude` / `omarchy-agent-usage-codex`
     and the app's own mark (`AppMark`: `AppIconImage` in full color for the
     panel header and About, `AppGlyph` in the foreground for the menu bar).
     Its geometry mirrors `Resources/AppIcon.svg`; change both together.
-  - `Preview/` — `PreviewFixture` (invented data, fixed clock) and
-    `PreviewRenderer` (`--render-preview`).
+  - `Preview/` — `PreviewFixture` (invented data, fixed clock),
+    `PreviewRenderer` (`--render-preview`) and `SocialCard` (the 1200 × 630
+    social preview, `docs/images/social-preview.png`).
   - `Shared/` — `DisplayState` (everything the bar and panel draw), `Palette`,
     `InlineCode`.
 - `Sources/AgenticSelfTest/` — `Harness.swift` (`TestRun`, `Fixtures`), one

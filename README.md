@@ -1,5 +1,7 @@
 <p align="center">
-  <img src="docs/images/icon.png" width="128" height="128" alt="The Agentic Apple icon: an apple made of four usage meters">
+  <a href="https://crueber.github.io/the-agentic-apple/">
+    <img src="docs/images/social-preview.png" width="1200" alt="The Agentic Apple: every AI agent's limits, one glance away in your menu bar. The app icon, an apple made of four meters, beside the menu bar and the open panel.">
+  </a>
 </p>
 
 # The Agentic Apple
@@ -1108,8 +1110,10 @@ swift run agentic-apple --render-preview /tmp/previews
   `AGENTIC_APPLE_FIXTURE=1 "dist/The Agentic Apple.app/Contents/MacOS/agentic-apple"`.
 - **`--render-preview <dir>`** writes the bar, the panel and the composite
   preview, light and dark, at @2x, from the same invented data, plus extra
-  states (empty panel, bar styles, edge cases). The images in `docs/images/`
-  come from it.
+  states (empty panel, bar styles, edge cases), every mark at bar and panel
+  sizes (`marks.png`) and the 1200 × 630 social preview card
+  (`social-preview.png`, also the repository's social preview). The images in
+  `docs/images/` come from it.
 - `build-app.sh` honors `VERSION` (default: the `VERSION` file),
   `BUILD_NUMBER` and `SCRATCH_PATH`.
 - CI (`.github/workflows/ci.yml`) runs the self-test and builds the app bundle

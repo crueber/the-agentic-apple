@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A social preview card for links to the project (1200 × 630): the icon, the
+  name and the menu bar with its panel. `--render-preview` writes it as
+  `social-preview.png`; the website and the README use it.
+
 ## 1.4.0 — 2026-12-11
 
 - **Dynamic thresholds.** **Settings → Thresholds** can now color every

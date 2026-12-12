@@ -36,6 +36,10 @@ enum PreviewRenderer {
                 written.append(url)
             }
         }
+        // The social preview card (Open Graph, GitHub), 1200 × 630.
+        let social = dir.appendingPathComponent("social-preview.png")
+        try SocialCard.png().write(to: social)
+        written.append(social)
         // Every mark and the app's own glyph at bar and panel sizes.
         let marks = dir.appendingPathComponent("marks.png")
         MarkPreview.renderPNG(to: marks, scale: scale)
@@ -61,7 +65,7 @@ enum PreviewRenderer {
 // MARK: - Mock surfaces
 
 /// A wallpaper-ish backdrop behind the mock menu bar and panel.
-private struct Backdrop: View {
+struct Backdrop: View {
     let scheme: ColorScheme
     var body: some View {
         LinearGradient(colors: scheme == .dark
@@ -86,7 +90,7 @@ struct PanelCard: View {
 }
 
 /// A slice of the menu bar: a couple of neighboring extras, our item, the clock.
-private struct MenuBarStrip: View {
+struct MenuBarStrip: View {
     let state: DisplayState
     let scheme: ColorScheme
     var highlighted = false
