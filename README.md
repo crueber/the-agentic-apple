@@ -4,8 +4,6 @@
   </a>
 </p>
 
-# The Agentic Apple
-
 One macOS menu bar item for every AI agent this Mac actually uses.
 **OpenRouter, OpenCode, Grok, Codex, Claude and Antigravity** each keep their own mark and
 their own limit meters; an agent you have no plan, key or usage for simply
@@ -15,14 +13,6 @@ stays out of the bar. That is also the default bar order.
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black.svg?logo=apple)](#requirements)
 [![Sponsor](https://img.shields.io/github/sponsors/crueber?label=Sponsor&logo=GitHub-Sponsors&color=ea4aaa)](https://github.com/sponsors/crueber)
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/preview-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/images/preview-light.png">
-    <img alt="The Agentic Apple in the macOS menu bar, with its panel open below it" src="docs/images/preview-light.png" width="640">
-  </picture>
-</p>
 
 **Website:** <https://crueber.github.io/the-agentic-apple/>
 
