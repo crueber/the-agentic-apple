@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/icon.png" width="128" height="128" alt="The Agentic Apple icon: an apple made of four usage meters">
+</p>
+
 # The Agentic Apple
 
 One macOS menu bar item for every AI agent this Mac actually uses.
@@ -133,8 +137,8 @@ shows that computer's agents.
 - **Show switches:** every section has a switch, on by default. Turning one off
   hides the agent from both the menu bar and the dropdown panel so there is room
   for the rest; turn it back on in **Settings → Agents**. The panel header
-  counts hidden agents, and an all-hidden bar shows a dimmed robot glyph whose
-  tooltip points to Settings.
+  counts hidden agents, and an all-hidden bar shows the app's dimmed apple glyph
+  whose tooltip points to Settings.
 - The panel, the Settings window and `defaults` all write the same keys
   (`providerOrder`, `show<Agent>`), so they never drift.
 
@@ -580,7 +584,10 @@ git clone https://github.com/crueber/the-agentic-apple && cd the-agentic-apple &
 - opens the app (pass `--no-open` to skip).
 
 The app lives in the menu bar only — no Dock icon, no main window. Its icon
-(`Resources/AppIcon.icns`) shows in Finder, the About window and Login Items.
+(`Resources/AppIcon.icns`) shows in Finder, the About window and Login Items,
+and the panel header draws the same apple. The icon's source is
+`Resources/AppIcon.svg`; after changing it, run `swift scripts/make-icon.swift`
+to rebuild the icns, the PNGs and the site's favicon.
 
 ### Starting at login
 

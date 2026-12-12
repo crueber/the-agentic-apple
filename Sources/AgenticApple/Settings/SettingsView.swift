@@ -553,7 +553,7 @@ private struct AboutPane: View {
     var body: some View {
         VStack(spacing: 10) {
             Spacer()
-            AgentMetersGlyph(size: 54)
+            AppIconImage(size: 64)
             Text(AppInfo.name).font(.title2.weight(.semibold))
             Text("Version \(AppInfo.version)").foregroundStyle(.secondary).monospacedDigit()
             Text("OpenRouter, OpenCode, Grok, Codex, Claude and Antigravity limits in the menu bar.\nA port of the Omarchy plugin Agent Meters.")

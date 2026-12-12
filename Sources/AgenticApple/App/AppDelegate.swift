@@ -142,17 +142,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ])
     }
 
-    /// The robot glyph as an icon when the bundle has none.
+    /// The app icon; drawn from the vector mark when the bundle has none.
     static func aboutIcon() -> NSImage {
         if let icon = NSApp.applicationIconImage, AppInfo.isBundled,
            Bundle.main.path(forResource: "AppIcon", ofType: "icns") != nil { return icon }
         let renderer = ImageRenderer(content:
-            AgentMetersGlyph(size: 56)
-                .foregroundStyle(Color.white)
-                .frame(width: 96, height: 96)
-                .background(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(LinearGradient(colors: [Color(red: 0.25, green: 0.25, blue: 0.3), Color(red: 0.1, green: 0.1, blue: 0.12)],
-                                         startPoint: .top, endPoint: .bottom))))
+            AppIconImage(size: 80)
+                .frame(width: 96, height: 96))
         renderer.scale = 2
         return renderer.nsImage ?? NSImage()
     }

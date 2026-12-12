@@ -66,7 +66,10 @@ from Omarchy's `omarchy-agent-usage-claude` / `omarchy-agent-usage-codex`
     `ProviderSection`, `Controls`, `PanelActions`.
   - `Settings/` — `SettingsView` (General, Agents, Thresholds, Advanced,
     About), `SettingsWindowController`.
-  - `Marks/` — traced vector marks (`MarkShapes`, `ProviderMark`, `SVGPath`).
+  - `Marks/` — traced vector marks (`MarkShapes`, `ProviderMark`, `SVGPath`)
+    and the app's own mark (`AppMark`: `AppIconImage` in full color for the
+    panel header and About, `AppGlyph` in the foreground for the menu bar).
+    Its geometry mirrors `Resources/AppIcon.svg`; change both together.
   - `Preview/` — `PreviewFixture` (invented data, fixed clock) and
     `PreviewRenderer` (`--render-preview`).
   - `Shared/` — `DisplayState` (everything the bar and panel draw), `Palette`,
@@ -81,6 +84,8 @@ from Omarchy's `omarchy-agent-usage-claude` / `omarchy-agent-usage-codex`
   and the `UPDATE_SIGNING_KEY` Actions secret, public key into
   `UpdateKeys.swift`); `sign-update.swift` (`sign`, `check`, `verify`; run with
   `swift scripts/sign-update.swift …`, key only from the environment).
+  `make-icon.swift` (`swift scripts/make-icon.swift`: `Resources/AppIcon.svg` →
+  `AppIcon.icns`, `AppIcon-1024.png`, `docs/images/icon.png`, `docs/favicon.svg`).
   `.github/workflows/release.yml` builds, signs, verifies and publishes the
   DMG and its `.sig` on a `v*` tag.
 - `docs/` — the GitHub Pages site; `docs/images/` comes from

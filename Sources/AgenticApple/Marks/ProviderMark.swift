@@ -42,20 +42,3 @@ public struct ProviderMark: View {
         mark.fill(style: FillStyle(eoFill: evenOdd, antialiased: true))
     }
 }
-
-/// The "Agent Meters" robot shown in the panel hero (a vector stand-in for the
-/// reference's Nerd Font robot glyph). Square, foreground-colored.
-public struct AgentMetersGlyph: View {
-    public let size: CGFloat
-
-    public init(size: CGFloat = 22) {
-        self.size = size
-    }
-
-    public var body: some View {
-        MarkPaths.robot
-            .fill(style: FillStyle(eoFill: true, antialiased: true))
-            .frame(width: size.rounded(), height: size.rounded())
-            .accessibilityLabel(Text("Agent Meters"))
-    }
-}

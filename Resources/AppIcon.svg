@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<!--
+  The Agentic Apple: "Meter Apple", an apple made of four usage meters.
+  Source of Resources/AppIcon.icns, Resources/AppIcon-1024.png, docs/images/icon.png
+  and docs/favicon.svg (scripts/make-icon.swift). macOS layout: an 824 px body
+  inset 100 px on a 1024 canvas; the script adds the drop shadow.
+  The apple geometry (box 200 x 196) is mirrored in
+  Sources/AgenticApple/Marks/AppMark.swift; change both together.
+  No bite and the leaf grows from the stem: it must never read as Apple's logo.
+-->
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#2e2e34"/>
+    <stop offset="1" stop-color="#121215"/>
+  </linearGradient>
+  <clipPath id="apple">
+    <path d="M100,38 C82,22 52,18 32,30 C8,45 0,80 6,110 C12,145 34,180 62,188 C76,192 88,186 100,184 C112,186 124,192 138,188 C166,180 188,145 194,110 C200,80 192,45 168,30 C148,18 118,22 100,38 Z"/>
+  </clipPath>
+</defs>
+<rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+<rect x="101.5" y="101.5" width="821" height="821" rx="183.5" fill="none" stroke="#ffffff" stroke-opacity="0.07" stroke-width="3"/>
+<g transform="translate(252,262) scale(2.6)">
+  <g clip-path="url(#apple)">
+    <rect x="0" y="12" width="200" height="38" fill="#3a3a3e"/>
+    <rect x="0" y="12" width="172" height="38" fill="#f2ece0"/>
+    <rect x="0" y="58" width="200" height="38" fill="#3a3a3e"/>
+    <rect x="0" y="58" width="104" height="38" fill="#f2ece0"/>
+    <rect x="0" y="104" width="200" height="38" fill="#3a3a3e"/>
+    <rect x="0" y="104" width="144" height="38" fill="#f2ece0"/>
+    <rect x="0" y="150" width="200" height="48" fill="#3a3a3e"/>
+    <rect x="0" y="150" width="186" height="48" fill="#ff9f0a"/>
+  </g>
+  <path d="M100,40 L104,8" stroke="#f2ece0" stroke-width="10" stroke-linecap="round" fill="none"/>
+  <path d="M103,17 C116,2 140,-2 154,4 C144,20 122,27 103,17 Z" fill="#ff9f0a"/>
+</g>
+</svg>

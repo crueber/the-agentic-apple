@@ -33,7 +33,7 @@ enum MarkPreview {
             ForEach(barSizes + [panelSize], id: \.self) { size in
                 row(size: size)
             }
-            AgentMetersGlyph(size: 44)
+            HStack(spacing: 14) { AppIconImage(size: 44); AppGlyph(size: 44) }
             HStack(spacing: 14) {
                 ForEach(ProviderID.defaultOrder, id: \.self) { ProviderMark($0, size: 64) }
             }
@@ -47,7 +47,7 @@ enum MarkPreview {
     @MainActor
     private static func row(size: CGFloat) -> some View {
         HStack(spacing: 8) {
-            AgentMetersGlyph(size: size)
+            AppGlyph(size: size)
             ForEach(ProviderID.defaultOrder, id: \.self) { ProviderMark($0, size: size) }
         }
     }

@@ -18,6 +18,12 @@
 - The Settings gear moved from the panel's footer to its header, next to the
   refresh button.
 - American English spelling throughout the app and its documentation.
+- **A new app icon: an apple made of four usage meters.** It is now the one
+  mark everywhere: the app bundle and disk image, the panel header and the
+  About pane (where the robot carried over from Agent Meters used to be), the
+  dimmed glyph in the menu bar when every agent is hidden, and the website's
+  favicon, header and panel mock-up. `Resources/AppIcon.svg` is its source;
+  `swift scripts/make-icon.swift` builds the icns and the PNGs from it.
 
 ## 1.3.1 — 2026-12-02
 

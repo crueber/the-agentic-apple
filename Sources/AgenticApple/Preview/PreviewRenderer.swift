@@ -36,6 +36,10 @@ enum PreviewRenderer {
                 written.append(url)
             }
         }
+        // Every mark and the app's own glyph at bar and panel sizes.
+        let marks = dir.appendingPathComponent("marks.png")
+        MarkPreview.renderPNG(to: marks, scale: scale)
+        written.append(marks)
         return written
     }
 

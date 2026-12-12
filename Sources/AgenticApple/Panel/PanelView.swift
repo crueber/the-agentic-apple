@@ -184,8 +184,7 @@ struct PanelHero: View {
 
     var body: some View {
         HStack(spacing: 11) {
-            AgentMetersGlyph(size: 28)
-                .foregroundStyle(.primary)
+            AppIconImage(size: 30)
             VStack(alignment: .leading, spacing: 2) {
                 Text(AppInfo.name)
                     .font(.system(size: 14, weight: .semibold))
