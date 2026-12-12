@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0 — 2026-12-11
 
 - **Dynamic thresholds.** **Settings → Thresholds** can now color every
   window by its pace instead of how full it is: the share used divided by the
