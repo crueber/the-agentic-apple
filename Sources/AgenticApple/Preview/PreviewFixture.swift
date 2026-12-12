@@ -68,6 +68,52 @@ enum PreviewFixture {
         return [openrouter, opencode, grok, codex, claude, antigravity]
     }
 
+    /// Three agents whose readings tell a different story by pace than by how
+    /// full they are (the site's "same panel, colored two ways"). Lengths and
+    /// resets agree, so elapsed share, countdown and color are consistent:
+    /// Antigravity's session is orange by fullness (76%) but on pace (95%);
+    /// Codex's week is red by pace (168%); Claude's session and both other
+    /// weeks are orange by pace.
+    static var paceProviders: [Provider] {
+        let h5 = 5 * hour, d7 = 7 * day
+        func limit(_ key: String, _ label: String, _ short: String, _ percent: Double, left: Double, of window: Double) -> Limit {
+            Limit(key: key, label: label, short: short, percent: percent, resetsAt: now + left, windowMs: window)
+        }
+        let claude = Provider(id: .claude, available: true, tier: "Max 5x", source: "fixture",
+                              limits: [
+                                limit("session", "Session (5-hour)", "5h", 58, left: 3 * hour, of: h5),
+                                limit("weekly", "Weekly (7-day)", "7d", 62, left: 3 * day, of: d7),
+                                limit("fable", "Fable Weekly", "fable", 7, left: 3 * day, of: d7),
+                              ],
+                              activity: Activity(period: "today", prompts: 9, tokens: 640_000),
+                              readAt: now)
+        let codex = Provider(id: .codex, available: true, tier: "Plus", source: "fixture",
+                             limits: [
+                                limit("session", "Session (5-hour)", "5h", 34, left: 1.5 * hour, of: h5),
+                                limit("weekly", "Weekly (7-day)", "7d", 48, left: 5 * day, of: d7),
+                             ],
+                             activity: Activity(period: "today", prompts: 5, tokens: 410_000),
+                             readAt: now)
+        let antigravity = Provider(id: .antigravity, available: true, tier: "Google AI Pro", source: "fixture",
+                                   limits: [
+                                    limit("session", "Session (5-hour)", "5h", 76, left: 1 * hour, of: h5),
+                                    limit("weekly", "Weekly (7-day)", "7d", 52, left: 4 * day, of: d7),
+                                   ],
+                                   readAt: now)
+        return [claude, codex, antigravity]
+    }
+
+    /// `paceProviders`, colored by how full (static) or by pace (default rule).
+    static func paceState(byPace: Bool) -> DisplayState {
+        var s = DisplayState()
+        s.providers = paceProviders
+        s.order = "claude,codex,antigravity"
+        s.now = now
+        s.lastFetchMs = now - 5_000
+        if byPace { s.pace = Pace(rule: PaceRule(), now: now) }
+        return s
+    }
+
     static var state: DisplayState {
         var s = DisplayState()
         s.providers = providers

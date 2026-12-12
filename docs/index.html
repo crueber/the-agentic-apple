@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The Agentic Apple</title>
-<meta name="description" content="A native macOS menu bar app that shows how much of each AI agent's limits you have used: OpenRouter, OpenCode, Grok, Codex, Claude and Antigravity, each with its own mark and tiny meters.">
+<title>The Agentic Apple: AI agent limits in your Mac's menu bar</title>
+<meta name="description" content="A free, native macOS menu bar app that shows how much of each AI agent's limits you have used, when they reset and whether you are on pace: Claude, Codex, Grok, OpenCode, OpenRouter and Antigravity.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
@@ -25,16 +25,6 @@
 <meta name="twitter:image" content="https://crueber.github.io/the-agentic-apple/images/social-preview.png">
 <meta name="twitter:image:alt" content="The Agentic Apple: every AI agent's limits, one glance away in your menu bar. The app icon, an apple made of four meters, beside the menu bar and the open panel.">
 <link rel="stylesheet" href="style.css">
-<script>
-  // Hide a screenshot figure whose image is not there yet, and the whole
-  // gallery when none are.
-  function shotMissing(img) {
-    var fig = img.closest('figure');
-    if (fig) fig.hidden = true;
-    var gallery = document.getElementById('screenshots');
-    if (gallery && !gallery.querySelector('figure:not([hidden])')) gallery.hidden = true;
-  }
-</script>
 </head>
 <body>
 
@@ -71,9 +61,11 @@
       <span>The Agentic Apple</span>
     </a>
     <nav aria-label="Sections">
-      <a href="#install" class="nav-opt">Install</a>
+      <a href="#pace" class="nav-opt">Pace</a>
       <a href="#features" class="nav-opt">Features</a>
+      <a href="#install" class="nav-opt">Install</a>
       <a href="#privacy" class="nav-opt">Privacy</a>
+      <a href="#developers" class="nav-opt">Developers</a>
       <a href="https://github.com/crueber/the-agentic-apple">GitHub</a>
     </nav>
   </div>
@@ -83,11 +75,12 @@
 
   <section class="hero" aria-labelledby="hero-title">
     <div class="wrap">
-      <p class="eyebrow">A native menu bar app for macOS</p>
+      <p class="eyebrow">Free and open source, for macOS&nbsp;14 and later</p>
       <h1 id="hero-title">The Agentic Apple</h1>
       <p class="pitch">Every AI agent's limits, one glance away in your menu bar.</p>
+      <p class="sub">How much you have used, when it resets and whether you are on pace, for Claude, Codex, Grok, OpenCode, OpenRouter and Antigravity.</p>
       <p class="hero-actions">
-        <a class="btn btn-primary" href="#install">Install</a>
+        <a class="btn btn-primary" href="https://github.com/crueber/the-agentic-apple/releases/latest">Download for Mac</a>
         <a class="btn btn-link" href="https://github.com/crueber/the-agentic-apple">View on GitHub <span aria-hidden="true">&rsaquo;</span></a>
       </p>
     </div>
@@ -172,72 +165,66 @@
           <span class="bi"><svg class="mk mk-sq"><use href="#m-antigravity"/></svg><span class="meters"><i style="--p:28"></i><i style="--p:52"></i></span></span>
         </div>
       </div>
-      <p class="caption">Illustration with invented numbers. The meters are colored by each window's own state; the marks never are.</p>
+      <p class="caption">Illustration with invented numbers. Each meter is colored by its own window; the marks never are.</p>
     </div>
   </section>
 
-  <section id="screenshots" class="section shots" aria-labelledby="shots-title">
+  <section id="why" class="section why" aria-labelledby="why-title">
     <div class="wrap">
-      <h2 id="shots-title" class="visually-hidden">Screenshots</h2>
-      <figure class="shot shot-bar">
-        <picture>
-          <source srcset="images/bar-dark.png" media="(prefers-color-scheme: dark)">
-          <img src="images/bar-light.png" alt="The Agentic Apple's status item in the macOS menu bar: six agent marks, each followed by its stacked limit meters." decoding="async" onerror="shotMissing(this)">
-        </picture>
-        <figcaption>The status item: one mark and a meter per limit window.</figcaption>
-      </figure>
-      <figure class="shot shot-panel">
-        <picture>
-          <source srcset="images/panel-dark.png" media="(prefers-color-scheme: dark)">
-          <img src="images/panel-light.png" alt="The Agentic Apple panel: per-window percentages, reset countdowns, show switches and drag handles for each agent." decoding="async" onerror="shotMissing(this)">
-        </picture>
-        <figcaption>The panel: every window, its reset, and a switch to show or hide each agent.</figcaption>
-      </figure>
+      <h2 id="why-title" class="visually-hidden">Why it helps</h2>
+      <ul class="benefits">
+        <li>
+          <h3>No surprise cut-offs</h3>
+          <p>Every session, weekly and monthly limit sits in your menu bar. A window turns orange as it fills and red when it is spent, before it stops you mid-task.</p>
+        </li>
+        <li>
+          <h3>Know when it comes back</h3>
+          <p>Each window carries its own reset countdown, so you can plan the afternoon around the next refill instead of guessing.</p>
+        </li>
+        <li>
+          <h3>Use it all, not too soon</h3>
+          <p>Color by pace, and a window warns you when you are spending faster than its time allows, not just when it is nearly full.</p>
+        </li>
+      </ul>
     </div>
   </section>
 
-  <section id="install" class="section" aria-labelledby="install-title">
-    <div class="wrap narrow">
-      <h2 id="install-title">Install</h2>
-      <p class="lede">You need macOS&nbsp;14 Sonoma or later. Download the disk image, or build it from source.</p>
+  <section id="pace" class="section pace" aria-labelledby="pace-title">
+    <div class="wrap">
+      <p class="kicker">New in 1.4</p>
+      <h2 id="pace-title">Full is one thing. On pace is another.</h2>
+      <p class="lede center">A weekly limit at 48% sounds fine, unless the week is only two days old. Color by pace compares what you have used with how much of the window has passed, so you find out while there is still time to slow down.</p>
 
-      <h3>Download</h3>
-      <p><a class="btn btn-primary" href="https://github.com/crueber/the-agentic-apple/releases/latest">Download the DMG</a></p>
-      <p>Open the disk image and drag <strong>The Agentic Apple</strong> onto <strong>Applications</strong>. On its first launch from there it turns on <strong>Launch at Login</strong>, so it comes back after every restart; switch that off from its menu or Settings if you prefer.</p>
-
-      <h3>Build from source</h3>
-      <p>With SwiftPM and the Command Line Tools; Xcode is not required.</p>
-
-      <div class="code">
-        <div class="code-bar"><span>Terminal</span><button type="button" class="copy" data-copy="git clone https://github.com/crueber/the-agentic-apple.git &amp;&amp; cd the-agentic-apple &amp;&amp; scripts/install.sh">Copy</button></div>
-<pre><code>git clone https://github.com/crueber/the-agentic-apple.git \
-  &amp;&amp; cd the-agentic-apple &amp;&amp; scripts/install.sh</code></pre>
+      <div class="compare">
+        <figure class="shot">
+          <picture>
+            <source srcset="images/panel-full-dark.png" media="(prefers-color-scheme: dark)">
+            <img src="images/panel-full-light.png" width="408" alt="The panel colored by how full each window is: only Antigravity's 5-hour session, at 76%, is orange; Codex's weekly limit at 48% and Claude's session at 58% look fine." loading="lazy" decoding="async">
+          </picture>
+          <figcaption><b>By how full.</b> Only Antigravity's session stands out, at 76%.</figcaption>
+        </figure>
+        <figure class="shot">
+          <picture>
+            <source srcset="images/panel-pace-dark.png" media="(prefers-color-scheme: dark)">
+            <img src="images/panel-pace-light.png" width="408" alt="The same panel colored by pace: Codex's weekly limit is red at a pace of 168%, Claude's session and week and Antigravity's week are orange, and Antigravity's session is uncolored at a pace of 95%." loading="lazy" decoding="async">
+          </picture>
+          <figcaption><b>By pace.</b> Codex's week is on course to run out about three days early. Antigravity's session, used at a steady rate, will last until it resets.</figcaption>
+        </figure>
       </div>
 
-      <p>The script builds the app, installs it to <code>~/Applications</code>, links the <code>agentic-apple</code> command into <code>~/.local/bin</code> and opens it (which turns on Launch at Login, as above). No Command Line Tools yet?</p>
-
-      <div class="code">
-        <div class="code-bar"><span>Terminal</span><button type="button" class="copy" data-copy="xcode-select --install">Copy</button></div>
-<pre><code>xcode-select --install</code></pre>
-      </div>
-
-      <p>From version 0.2.0 an installed copy updates itself from the signed GitHub releases; version 0.1.0 has no updater, so install 0.2.0 by hand once. A checkout can also be updated with <code>git pull &amp;&amp; scripts/install.sh</code>. To remove the app, its settings and its cache, run <code>scripts/uninstall.sh</code>.</p>
-
-      <aside class="note" aria-labelledby="gk-title">
-        <h3 id="gk-title">The first launch</h3>
-        <p>The app is ad-hoc signed rather than notarized by Apple, so macOS may warn you the first time it opens. If it refuses to open, go to <strong>System Settings &rsaquo; Privacy &amp; Security</strong>, scroll down and choose <strong>Open Anyway</strong> once.</p>
-        <blockquote class="author">
-          <p>Hey! It's <a href="https://github.com/crueber">@crueber</a>. If someone wants to pay for my Apple Developer Account, I'm happy to get rid of the annoying nag when installing this tool.</p>
-        </blockquote>
-        <p><a class="sponsor" href="https://github.com/sponsors/crueber"><span aria-hidden="true">&#9825;</span> Sponsor crueber on GitHub</a></p>
-      </aside>
+      <ul class="pace-rules">
+        <li><b>Orange at 100%, red at 150%.</b> A pace of 100% runs out exactly when the window resets; 150% runs out with a third of the time still to go.</li>
+        <li><b>Quiet at the start.</b> Nothing is colored until 15% of a window is used, so one busy morning does not light up the whole week.</li>
+        <li><b>Steady at the end.</b> Over the last 15% of a window's time the color holds, so spending what is left before the reset does not set it off.</li>
+        <li><b>Your call.</b> All four numbers are adjustable in <strong>Settings &rsaquo; Thresholds</strong>. Prefer the classic view? Windows are colored by how full they are by default: orange at 70%, red at 90%.</li>
+      </ul>
     </div>
   </section>
 
   <section id="features" class="section" aria-labelledby="features-title">
     <div class="wrap">
       <h2 id="features-title">Quietly thorough</h2>
-      <p class="lede center">Small enough for a notched menu bar. Detailed enough to plan the afternoon around.</p>
+      <p class="lede center">Small enough for a crowded menu bar. Detailed enough to plan the afternoon around.</p>
 
       <ul class="features">
         <li class="feature feature-wide">
@@ -249,97 +236,69 @@
             <svg class="mk mk-sq"><use href="#m-claude"/></svg>
             <svg class="mk mk-sq"><use href="#m-antigravity"/></svg>
           </div>
-          <h3>Six agents</h3>
-          <p>OpenRouter, OpenCode, Grok, Codex, Claude and Antigravity, each with its own monochrome mark and one meter per limit window: session, weekly, monthly, model-scoped allowances and key limits.</p>
+          <h3>Six agents, one glance</h3>
+          <p>Claude, Codex, Grok, OpenCode, OpenRouter and Antigravity, each with its own mark and a meter for every limit it has: sessions, weeks, months, model-scoped allowances, key limits and Console budgets.</p>
         </li>
         <li class="feature">
           <svg class="ficon" viewBox="0 0 28 28" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7.5"/><path d="M17.5 17.5L24 24"/><path d="M12 8.5v7M8.5 12h7"/></g></svg>
-          <h3>Automatic detection</h3>
-          <p>Agents you have no plan, key or usage for stay out of the bar. Nothing to configure; install a new agent and it appears on the next refresh.</p>
+          <h3>Nothing to set up</h3>
+          <p>It finds the agents you already use. Anything you have no plan, key or usage for stays out of the bar; install a new agent and it appears on the next refresh.</p>
         </li>
         <li class="feature">
-          <div class="thresholds" aria-hidden="true">
-            <span><i class="bar" style="--p:42"></i></span>
-            <span><i class="bar warn" style="--p:74"></i></span>
-            <span><i class="bar crit" style="--p:94"></i></span>
-          </div>
-          <h3>Color thresholds</h3>
-          <p>A meter turns amber at 70% and red at 90%, or when the provider says you are limited. Both thresholds are adjustable — or color by pace instead: amber once you're using a window faster than it refills, red at one and a half times that.</p>
+          <svg class="ficon" viewBox="0 0 28 28" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="6" width="21" height="5" rx="2.5"/><path d="M7 17h5M7 21h8M16.5 17h4.5"/></g></svg>
+          <h3>Made for a busy menu bar</h3>
+          <p>Tiny stacked meters, short percentages or marks only. Optionally it keeps itself at the left end of the menu bar, so apps launched later never push it around.</p>
         </li>
         <li class="feature">
           <svg class="ficon" viewBox="0 0 28 28" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h12M5 14h12M5 19h12"/><path d="M22 5v18M19.5 7.5L22 5l2.5 2.5M19.5 20.5L22 23l2.5-2.5"/></g></svg>
-          <h3>Drag to reorder</h3>
-          <p>Drag agents in the panel to set the bar's order, and flip a switch to hide an agent from both the bar and the panel (re-enable anytime in Settings). New agents join at the end.</p>
+          <h3>Your order, your agents</h3>
+          <p>Drag agents in the panel to set the bar's order. Switch one off and it leaves both the bar and the panel; bring it back any time in Settings.</p>
+        </li>
+        <li class="feature">
+          <svg class="mk mk-or ficon-mark" aria-hidden="true"><use href="#m-openrouter"/></svg>
+          <h3>OpenRouter, account-wide</h3>
+          <p>Add a management key and OpenRouter covers every key on your account: credits left in the bar, this month's spend against your recent average, and the keys you use most. The key stays in your login Keychain.</p>
         </li>
         <li class="feature">
           <svg class="ficon" viewBox="0 0 28 28" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4v9"/><path d="M8.6 7.6a9 9 0 1 0 10.8 0"/></g></svg>
-          <h3>Launch at login</h3>
-          <p>One switch in Settings, through macOS's own login items. Refreshes every five minutes, backing off politely when a source fails.</p>
+          <h3>Starts with your Mac</h3>
+          <p>It launches at login and refreshes every five minutes, or whenever you ask, backing off politely when a service is unavailable. The last readings show the moment it starts.</p>
         </li>
         <li class="feature">
           <svg class="ficon" viewBox="0 0 28 28" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="12" width="17" height="12" rx="3"/><path d="M9.5 12V8.5a4.5 4.5 0 0 1 9 0V12"/></g></svg>
-          <h3>Privacy-first</h3>
-          <p>Credentials are read, never refreshed or stored, and the app itself talks only to OpenRouter, Anthropic, Google Antigravity and GitHub's release pages. <a href="#privacy">How it works</a></p>
-        </li>
-        <li class="feature">
-          <svg class="ficon" viewBox="0 0 28 28" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="21" height="18" rx="3.5"/><path d="M8.5 11l3.5 3-3.5 3M14.5 18h5"/></g></svg>
-          <h3>Scriptable</h3>
-          <p>The same readings in your terminal, for scripts and status lines:</p>
-          <p class="cli"><code>agentic-apple --text</code> <code>agentic-apple --json</code></p>
+          <h3>Private by design</h3>
+          <p>Sign-ins are read, never renewed or stored, and each one only ever goes to its own service. No accounts, no analytics. <a href="#privacy">How it works</a></p>
         </li>
         <li class="feature feature-wide">
           <svg class="ficon" viewBox="0 0 28 28" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4.5l8 3v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10v-6z"/><path d="M14 10v7.5M10.8 14.5L14 17.7l3.2-3.2"/></g></svg>
-          <h3>Signed automatic updates</h3>
-          <p>New releases install themselves from GitHub, but only when the disk image's Ed25519 signature matches a key built into the app and the app inside is a newer version of itself. A failed install rolls back to the old copy. One switch turns background checks off; <strong>Check for Updates…</strong> is always in the menu.</p>
+          <h3>Updates itself, safely</h3>
+          <p>New releases install themselves from GitHub, but only when the download's Ed25519 signature matches a key built into the app and the app inside is a newer version of itself. A failed install puts the old copy back. One switch turns background checks off; <strong>Check for Updates…</strong> is always in the menu.</p>
         </li>
       </ul>
     </div>
   </section>
 
-  <section id="sources" class="section" aria-labelledby="sources-title">
+  <section id="install" class="section" aria-labelledby="install-title">
     <div class="wrap narrow">
-      <h2 id="sources-title">How it reads each agent</h2>
-      <p class="lede">Each agent is read from the source that agent already keeps. No accounts, no proxies, no extra sign-in.</p>
-      <div class="table-wrap">
-        <table class="sources">
-          <thead>
-            <tr><th scope="col">Agent</th><th scope="col">Where the numbers come from</th><th scope="col">Windows</th></tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row"><svg class="mk mk-or" aria-hidden="true"><use href="#m-openrouter"/></svg>OpenRouter</th>
-              <td data-label="Source">Your key from <code>OPENROUTER_API_KEY</code> or OpenCode's credentials; the app asks OpenRouter's <code>/api/v1/key</code> and <code>/api/v1/credits</code>.</td>
-              <td data-label="Windows">Key limit, credits, previous cycle</td>
-            </tr>
-            <tr>
-              <th scope="row"><svg class="mk mk-oc" aria-hidden="true"><use href="#m-opencode"/></svg>OpenCode</th>
-              <td data-label="Source">OpenCode's saved sign-in; the app asks OpenCode's usage service directly, else the installed <code>opencode</code> CLI.</td>
-              <td data-label="Windows">5-hour, weekly, monthly, Console budgets</td>
-            </tr>
-            <tr>
-              <th scope="row"><svg class="mk mk-sq" aria-hidden="true"><use href="#m-grok"/></svg>Grok</th>
-              <td data-label="Source">The Grok CLI's saved sign-in; the app asks Grok's billing service directly, else reads the CLI's local billing snapshot in <code>~/.grok</code>. Grok Bot's local cache works on its own too.</td>
-              <td data-label="Windows">Weekly or monthly, Grok Bot weekly</td>
-            </tr>
-            <tr>
-              <th scope="row"><svg class="mk mk-sq" aria-hidden="true"><use href="#m-codex"/></svg>Codex</th>
-              <td data-label="Source">Codex's saved ChatGPT sign-in; the app asks OpenAI's usage endpoint directly, else the installed <code>codex</code> CLI.</td>
-              <td data-label="Windows">Session, weekly, code review</td>
-            </tr>
-            <tr>
-              <th scope="row"><svg class="mk mk-sq" aria-hidden="true"><use href="#m-claude"/></svg>Claude</th>
-              <td data-label="Source">Claude Code's sign-in, read from the Keychain; the app asks Anthropic's usage endpoint.</td>
-              <td data-label="Windows">Session (5-hour), weekly (7-day), model weekly</td>
-            </tr>
-            <tr>
-              <th scope="row"><svg class="mk mk-sq" aria-hidden="true"><use href="#m-antigravity"/></svg>Antigravity</th>
-              <td data-label="Source">Queries a running Antigravity language server over loopback, else Antigravity's saved sign-in (read-only) against Google's quota endpoint, else <code>agy</code>'s own <code>/usage</code>.</td>
-              <td data-label="Windows">Session (5-hour), weekly (7-day)</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="fine">Grok's direct billing request is tested against fixtures and an expired live sign-in only.</p>
+      <h2 id="install-title">Install</h2>
+      <p class="lede">Free, for macOS&nbsp;14 Sonoma or later.</p>
+
+      <p><a class="btn btn-primary" href="https://github.com/crueber/the-agentic-apple/releases/latest">Download the latest release</a></p>
+      <p>Open the disk image and drag <strong>The Agentic Apple</strong> onto <strong>Applications</strong>, then open it. It appears in the menu bar (there is no Dock icon), turns on <strong>Launch at Login</strong> so it comes back after every restart, and keeps itself up to date from then on.</p>
+
+      <aside class="note" aria-labelledby="gk-title">
+        <h3 id="gk-title">The first launch</h3>
+        <p>The app is ad-hoc signed rather than notarized by Apple, so macOS may warn you the first time it opens. If it refuses to open, go to <strong>System Settings &rsaquo; Privacy &amp; Security</strong>, scroll down and choose <strong>Open Anyway</strong> once.</p>
+        <blockquote class="author">
+          <p>Hey! It's <a href="https://github.com/crueber">@crueber</a>. If someone wants to pay for my Apple Developer Account, I'm happy to get rid of the annoying nag when installing this tool.</p>
+        </blockquote>
+        <p><a class="sponsor" href="https://github.com/sponsors/crueber"><span aria-hidden="true">&#9825;</span> Sponsor crueber on GitHub</a></p>
+      </aside>
+
+      <aside class="note" aria-labelledby="kc-title">
+        <h3 id="kc-title">Using Claude Code?</h3>
+        <p>Claude Code keeps its sign-in in your login Keychain, so on the first refresh macOS asks whether <code>security</code> may use <strong>Claude Code-credentials</strong>. Choose <strong>Always Allow</strong>; with <strong>Allow</strong> alone the question comes back on every refresh. The sign-in is read, never changed.</p>
+      </aside>
     </div>
   </section>
 
@@ -349,22 +308,109 @@
       <p class="lede">Your keys and tokens are yours. The Agentic Apple looks, and leaves them exactly as it found them.</p>
       <dl class="privacy">
         <div>
-          <dt>Read-only credentials</dt>
-          <dd>Keys and tokens are read, never written, refreshed or cached &mdash; renewing an agent's sign-in from outside would sign that agent out. When a saved sign-in has expired, the app asks the agent's own tool instead (which renews itself), or the panel says <em>Limits paused</em> rather than renewing it behind your back. A token is only ever sent to its own service.</dd>
+          <dt>Read-only sign-ins</dt>
+          <dd>Keys and tokens are read, never written, renewed or cached; renewing an agent's sign-in from outside would sign that agent out. When a saved sign-in has expired, the app asks the agent's own tool instead (which renews itself), or the panel says <em>Limits paused</em>. A token is only ever sent to its own service.</dd>
         </div>
         <div>
           <dt>Only the agents' own services, no telemetry</dt>
-          <dd>The app itself contacts only each agent's own usage endpoint (OpenRouter, Anthropic, OpenAI for Codex, xAI for Grok, OpenCode, and Google Antigravity's local language server or Cloud Code quota endpoint) and GitHub to check for and download its own releases. The <code>opencode</code>, <code>codex</code> and <code>agy</code> CLIs it falls back to talk to their own services, as they always do. No analytics, no accounts; it is MIT-licensed open source, so you can check.</dd>
+          <dd>The app contacts each agent's own usage service (Anthropic, OpenAI for Codex, xAI for Grok, OpenCode, OpenRouter, and Google for Antigravity) and GitHub, for its own releases. No analytics, no accounts; it is MIT-licensed open source, so you can check.</dd>
         </div>
         <div>
           <dt>Signed updates</dt>
-          <dd>About two minutes after launch and then every six hours, the app asks GitHub for its latest release. An update is installed only if its disk image carries an Ed25519 signature from a key compiled into the app, and the app inside is a newer version of this same app. The check sends no key, token or identifier. Switch off <strong>Install updates automatically</strong> to stop background checks; <strong>Check for Updates…</strong> still works.</dd>
+          <dd>About two minutes after launch and then every six hours, the app asks GitHub for its latest release. An update is installed only if its disk image carries an Ed25519 signature from a key compiled into the app, and the app inside is a newer version of this same app. The check sends no key, token or identifier.</dd>
         </div>
         <div>
           <dt>A local cache</dt>
-          <dd>The last readings live in <code class="path">~/Library/<wbr>Caches/<wbr>com.crueber.<wbr>agentic-apple</code>, in a folder only you can read, so the bar paints instantly at login.</dd>
+          <dd>The last readings live in <code class="path">~/Library/<wbr>Caches/<wbr>com.crueber.<wbr>agentic-apple</code>, in a folder only you can read, so the bar paints instantly at login. It never holds a key or token.</dd>
         </div>
       </dl>
+    </div>
+  </section>
+
+  <section id="developers" class="section dev" aria-labelledby="dev-title">
+    <div class="wrap narrow">
+      <h2 id="dev-title">For developers</h2>
+      <p class="lede">Native Swift with AppKit and SwiftUI, no third-party dependencies, and built with the Command Line Tools alone. Every reading is also yours to script.</p>
+
+      <h3>From the command line</h3>
+      <p>The app's executable answers on the terminal with the same readings, for scripts and status lines. <code>--json</code> adds every window, its reset time, its length and its color.</p>
+      <div class="code">
+        <div class="code-bar"><span>Terminal</span><button type="button" class="copy" data-copy="agentic-apple --text">Copy</button></div>
+<pre><code><span class="prompt">$</span> agentic-apple --text
+OpenRouter: 62%
+OpenCode: 5h 24% · 7d 41% · 1m 9%
+Grok: 7d 41% · bot 42.7%
+Codex: 5h 12% · 7d 34% · rev 5%
+Claude: 5h 18% · 7d 62% · fable 7%
+Antigravity: 5h 28% · 7d 52%</code></pre>
+      </div>
+      <p class="fine">Invented numbers. <code>--fixture</code> prints the same demo data on any Mac; <code>--render-preview</code> draws every image on this page from it.</p>
+
+      <h3>Build from source</h3>
+      <p>With SwiftPM and the Command Line Tools; Xcode is not required.</p>
+      <div class="code">
+        <div class="code-bar"><span>Terminal</span><button type="button" class="copy" data-copy="git clone https://github.com/crueber/the-agentic-apple.git &amp;&amp; cd the-agentic-apple &amp;&amp; scripts/install.sh">Copy</button></div>
+<pre><code>git clone https://github.com/crueber/the-agentic-apple.git \
+  &amp;&amp; cd the-agentic-apple &amp;&amp; scripts/install.sh</code></pre>
+      </div>
+      <p>The script builds the app, installs it to <code>~/Applications</code>, links the <code>agentic-apple</code> command into <code>~/.local/bin</code> and opens it. No Command Line Tools yet? Run <code>xcode-select --install</code>. <code>scripts/uninstall.sh</code> removes the app, its login item, settings and cache.</p>
+
+      <h3 id="sources-title">How it reads each agent</h3>
+      <p>Each agent is read from the source that agent already keeps: its own saved sign-in, sent only to its own service, with the agent's own command-line tool as the fallback. No proxies, no extra sign-in.</p>
+      <div class="table-wrap">
+        <table class="sources" aria-labelledby="sources-title">
+          <thead>
+            <tr><th scope="col">Agent</th><th scope="col">Where the numbers come from</th><th scope="col">Windows</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><svg class="mk mk-sq" aria-hidden="true"><use href="#m-claude"/></svg>Claude</th>
+              <td data-label="Source">Claude Code's sign-in, read from the Keychain; the app asks Anthropic's usage endpoint.</td>
+              <td data-label="Windows">Session (5-hour), weekly (7-day), model weekly</td>
+            </tr>
+            <tr>
+              <th scope="row"><svg class="mk mk-sq" aria-hidden="true"><use href="#m-codex"/></svg>Codex</th>
+              <td data-label="Source">Codex's saved ChatGPT sign-in; the app asks OpenAI's usage endpoint directly, else the installed <code>codex</code> CLI.</td>
+              <td data-label="Windows">Session, weekly, code review, model-scoped, a Business seat's spend cap</td>
+            </tr>
+            <tr>
+              <th scope="row"><svg class="mk mk-sq" aria-hidden="true"><use href="#m-grok"/></svg>Grok</th>
+              <td data-label="Source">The Grok CLI's saved sign-in; the app asks Grok's billing service directly, else reads the CLI's local billing snapshot in <code>~/.grok</code>. Grok Bot's local cache works on its own too.</td>
+              <td data-label="Windows">Weekly or monthly, Grok Bot weekly</td>
+            </tr>
+            <tr>
+              <th scope="row"><svg class="mk mk-oc" aria-hidden="true"><use href="#m-opencode"/></svg>OpenCode</th>
+              <td data-label="Source">OpenCode's saved sign-in; the app asks OpenCode's usage service directly, else the installed <code>opencode</code> CLI.</td>
+              <td data-label="Windows">5-hour, weekly, monthly, Console budgets</td>
+            </tr>
+            <tr>
+              <th scope="row"><svg class="mk mk-or" aria-hidden="true"><use href="#m-openrouter"/></svg>OpenRouter</th>
+              <td data-label="Source">A management key in your login Keychain covers the whole account; otherwise your key from <code>OPENROUTER_API_KEY</code> or OpenCode's credentials, against OpenRouter's <code>/api/v1/key</code> and <code>/api/v1/credits</code>.</td>
+              <td data-label="Windows">Key limit or account-wide monthly spend, credits, top keys</td>
+            </tr>
+            <tr>
+              <th scope="row"><svg class="mk mk-sq" aria-hidden="true"><use href="#m-antigravity"/></svg>Antigravity</th>
+              <td data-label="Source">A running Antigravity language server over loopback, else Antigravity's saved sign-in (read-only) against Google's quota endpoint, else <code>agy</code>'s own <code>/usage</code>.</td>
+              <td data-label="Windows">Session (5-hour), weekly (7-day)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="fine">Grok's direct billing request is tested against fixtures and an expired live sign-in only.</p>
+
+      <h3>Under the hood</h3>
+      <ul class="dev-list">
+        <li>Swift&nbsp;6 with SwiftPM: Foundation, AppKit, SwiftUI, ServiceManagement and CryptoKit, nothing else.</li>
+        <li>Collectors never throw: a failing agent keeps its last good numbers and says why.</li>
+        <li>An offline self-test suite with synthetic fixtures for every agent runs in CI on every push.</li>
+        <li>Releases are built, signed and verified in GitHub Actions, then delivered by the app's own updater.</li>
+      </ul>
+      <p class="dev-links">
+        <a href="https://github.com/crueber/the-agentic-apple#readme">README</a>
+        <a href="https://github.com/crueber/the-agentic-apple/blob/main/SECURITY.md">Security</a>
+        <a href="https://github.com/crueber/the-agentic-apple/blob/main/AGENTS.md">Architecture (AGENTS.md)</a>
+        <a href="https://github.com/crueber/the-agentic-apple/blob/main/CHANGELOG.md">Changelog</a>
+      </p>
     </div>
   </section>
 

@@ -252,13 +252,8 @@ code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); 
 #features, #privacy { background: var(--bg-alt); }
 
 /* screenshots */
-.shots { padding: 24px 0 56px; }
-.shots .wrap { display: flex; flex-direction: column; align-items: center; gap: 40px; }
 .shot { margin: 0; text-align: center; }
 .shot img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: 12px; }
-.shot-bar img { max-width: min(100%, 520px); }
-.shot-panel img { max-width: min(100%, 408px); }
-@media (max-width: 640px) { .shot-panel img { max-width: min(100%, 320px); } }
 .shot figcaption { font-size: 13px; color: var(--text-3); margin-top: 12px; }
 
 /* install */
@@ -373,10 +368,10 @@ code.path { overflow-wrap: normal; word-break: normal; }
 
 /* a magnified status item in the empty part of the desktop */
 .loupe {
-  --mk: 24px; --mw: 26px; --mh: 4px;
+  --mk: 20px; --mw: 22px; --mh: 3.5px;
   position: absolute; left: 36px; top: 50%; transform: translateY(-20%);
-  display: flex; align-items: center; gap: 16px;
-  padding: 18px 22px;
+  display: flex; align-items: center; gap: 13px;
+  padding: 16px 18px;
   border-radius: 22px;
   color: var(--bar-fg);
   background: var(--bar-bg);
@@ -389,3 +384,40 @@ code.path { overflow-wrap: normal; word-break: normal; }
 .loupe .meters { gap: 3.5px; }
 @media (max-width: 1040px) { .loupe { display: none; } }
 @media (max-width: 640px) { .panel { max-height: 490px; } }
+
+/* ---------- 1.4 site: benefits, pace, developers ---------- */
+.sub { font-size: 17px; color: var(--text-2); line-height: 1.45; max-width: 46ch; margin: -12px auto 28px; }
+
+.why { padding: 8px 0 40px; }
+.benefits { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
+.benefits h3 { font-size: 19px; margin-bottom: 6px; letter-spacing: -0.01em; }
+.benefits p { color: var(--text-2); font-size: 15.5px; margin: 0; }
+
+.kicker { text-align: center; color: var(--warn); font-size: 14px; font-weight: 600; letter-spacing: 0.02em; margin-bottom: 8px; }
+#pace h2 { text-align: center; }
+#pace .lede.center { max-width: 54ch; }
+.compare { display: grid; grid-template-columns: repeat(2, minmax(0, 408px)); justify-content: center; gap: 32px; margin: 8px 0 36px; }
+.compare img { width: 100%; }
+.compare figcaption { max-width: 36ch; margin-left: auto; margin-right: auto; line-height: 1.45; }
+.compare figcaption b { color: var(--text); }
+.pace-rules { list-style: none; margin: 0 auto; padding: 0; max-width: 840px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px 32px; }
+.pace-rules li { color: var(--text-2); font-size: 15.5px; line-height: 1.5; }
+.pace-rules b { color: var(--text); }
+
+.ficon-mark { display: block; --mk: 28px; color: var(--accent); margin-bottom: 14px; }
+
+.dev h3 { font-size: 21px; margin: 34px 0 10px; letter-spacing: -0.01em; }
+.dev .lede + h3 { margin-top: 8px; }
+.prompt { color: var(--text-3); user-select: none; }
+.dev-list { padding-left: 1.2em; color: var(--text-2); }
+.dev-list li { margin-bottom: 6px; }
+.dev-links { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 18px; font-weight: 500; }
+
+@media (max-width: 860px) {
+  .benefits { grid-template-columns: 1fr; gap: 20px; max-width: 560px; margin: 0 auto; }
+  .pace-rules { grid-template-columns: 1fr; max-width: 560px; }
+}
+@media (max-width: 640px) {
+  .compare { grid-template-columns: minmax(0, 340px); gap: 28px; }
+  .sub { font-size: 16px; }
+}

@@ -16,6 +16,11 @@ enum PreviewRenderer {
                 ("bar-\(suffix).png", AnyView(MenuBarMock(state: state, scheme: scheme))),
                 ("panel-\(suffix).png", AnyView(PanelCard(state: state, scheme: scheme).padding(24).background(Backdrop(scheme: scheme)))),
                 ("preview-\(suffix).png", AnyView(Composite(state: state, scheme: scheme))),
+                // The same readings colored by how full they are, then by pace.
+                ("panel-full-\(suffix).png", AnyView(PanelCard(state: PreviewFixture.paceState(byPace: false), scheme: scheme)
+                    .padding(24).background(Backdrop(scheme: scheme)))),
+                ("panel-pace-\(suffix).png", AnyView(PanelCard(state: PreviewFixture.paceState(byPace: true), scheme: scheme)
+                    .padding(24).background(Backdrop(scheme: scheme)))),
             ]
             for (name, view) in jobs {
                 let url = dir.appendingPathComponent(name)

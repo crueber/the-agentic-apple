@@ -5,6 +5,12 @@
 - A social preview card for links to the project (1200 × 630): the icon, the
   name and the menu bar with its panel. `--render-preview` writes it as
   `social-preview.png`; the website and the README use it.
+- The website is rewritten for 1.4: what the app does for you first (pace
+  coloring shown on the same panel colored both ways, the features, install,
+  privacy), then a section for developers (command line, building, how each
+  agent is read). `--render-preview` also draws those two panels
+  (`panel-full-*`, `panel-pace-*`) from invented readings whose countdowns and
+  pace agree.
 
 ## 1.4.0 — 2026-12-11
 

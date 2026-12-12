@@ -1100,7 +1100,8 @@ swift run agentic-apple --render-preview /tmp/previews
   `AGENTIC_APPLE_FIXTURE=1 "dist/The Agentic Apple.app/Contents/MacOS/agentic-apple"`.
 - **`--render-preview <dir>`** writes the bar, the panel and the composite
   preview, light and dark, at @2x, from the same invented data, plus extra
-  states (empty panel, bar styles, edge cases), every mark at bar and panel
+  states (empty panel, bar styles, edge cases), one small panel colored by how
+  full and by pace (`panel-full-*`, `panel-pace-*`), every mark at bar and panel
   sizes (`marks.png`) and the 1200 × 630 social preview card
   (`social-preview.png`, also the repository's social preview). The images in
   `docs/images/` come from it.
