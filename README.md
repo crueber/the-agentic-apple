@@ -704,7 +704,7 @@ In the panel:
 
 - **`R`** — refresh.
 - **`Esc`** — close.
-- **`⌘,`** or the gear in the footer — Settings.
+- **`⌘,`** or the gear next to the refresh button — Settings.
 - **Drag the `⠿` grip** — reorder agents.
 - **Switch** — show or hide an agent in the menu bar.
 - **Hover** the menu bar item — a tooltip with every shown agent's windows and

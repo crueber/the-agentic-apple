@@ -207,12 +207,15 @@ struct PanelHero: View {
                     .help("Highest limit in the menu bar")
                     .accessibilityLabel(Text("Highest limit \(top)"))
             }
-            HoverIconButton(systemName: "arrow.clockwise",
-                            help: state.busy ? "Refreshing…"
-                                : (state.refreshCoolingDown ? "Refreshed just now — available again shortly" : "Refresh (R)"),
-                            spinning: state.busy,
-                            enabled: !state.busy && !state.refreshCoolingDown,
-                            action: actions.refresh)
+            HStack(spacing: 2) {
+                HoverIconButton(systemName: "arrow.clockwise",
+                                help: state.busy ? "Refreshing…"
+                                    : (state.refreshCoolingDown ? "Refreshed just now — available again shortly" : "Refresh (R)"),
+                                spinning: state.busy,
+                                enabled: !state.busy && !state.refreshCoolingDown,
+                                action: actions.refresh)
+                HoverIconButton(systemName: "gearshape", help: "Settings… (⌘,)", action: actions.openSettings)
+            }
         }
     }
 }
@@ -231,8 +234,7 @@ struct PanelFooter: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .help(state.footerText)
-            Spacer(minLength: 4)
-            HoverIconButton(systemName: "gearshape", help: "Settings…", action: actions.openSettings)
+            Spacer(minLength: 0)
         }
     }
 }

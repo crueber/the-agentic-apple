@@ -15,6 +15,8 @@
   the panel caption shows the pace in dynamic mode.
 - The Settings window fits each tab's content instead of a fixed size, and the
   Agents list shows every agent without scrolling.
+- The Settings gear moved from the panel's footer to its header, next to the
+  refresh button.
 - American English spelling throughout the app and its documentation.
 
 ## 1.3.1 — 2026-12-02
