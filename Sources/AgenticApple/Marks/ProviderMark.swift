@@ -44,7 +44,7 @@ public struct ProviderMark: View {
 }
 
 /// The "Agent Meters" robot shown in the panel hero (a vector stand-in for the
-/// reference's Nerd Font robot glyph). Square, foreground-coloured.
+/// reference's Nerd Font robot glyph). Square, foreground-colored.
 public struct AgentMetersGlyph: View {
     public let size: CGFloat
 

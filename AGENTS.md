@@ -4,7 +4,7 @@ The Agentic Apple — a native macOS menu bar app (Swift, AppKit + SwiftUI) that
 shows limit meters for the AI agents a Mac actually uses: OpenRouter, OpenCode,
 Grok, Codex, Claude and Antigravity. It is a port of the Omarchy plugin
 [Agent Meters](https://github.com/crueber/omarchy-plugin-agent-meters); when in
-doubt about behaviour or wording, the reference plugin's `Model.js`,
+doubt about behavior or wording, the reference plugin's `Model.js`,
 `collect.js` and `Panel.qml` are the specification. Claude and Codex are ported
 from Omarchy's `omarchy-agent-usage-claude` / `omarchy-agent-usage-codex`
 (omacom/omarchy), not reconstructed.
@@ -85,7 +85,7 @@ from Omarchy's `omarchy-agent-usage-claude` / `omarchy-agent-usage-codex`
 - `docs/` — the GitHub Pages site; `docs/images/` comes from
   `--render-preview`.
 
-## Normalised shape
+## Normalized shape
 
 Every collector returns a `Provider`:
 `{ id, name, available, tier, status, hint, error, source, limits[{ key, label,
@@ -127,7 +127,7 @@ bar shows only `Meters.barDollarsText` (credits left, else monthly spend).
 Claude windows: `five_hour` → `session`, `seven_day` → `weekly`, the `limits`
 array's model-scoped entries and legacy non-null `seven_day_<model>` buckets →
 one row per model (key = model slug, plus the window when it is not weekly).
-Utilisation is already a percentage. Rank: session, weekly, model-scoped,
+Utilization is already a percentage. Rank: session, weekly, model-scoped,
 monthly, other.
 
 Codex windows: general buckets map to `session` / `weekly` / `review` /
@@ -170,7 +170,7 @@ Codex windows: general buckets map to `session` / `weekly` / `review` /
 4. **Everything from outside goes through `Sanitize`.** Strings via
    `Sanitize.plain` before display, numbers via `Sanitize.number`, dates via
    `Sanitize.dateMs`; files are size-checked before reading; `UsageCache.slim`
-   re-sanitises on write and read.
+   re-sanitizes on write and read.
 5. **Bounded everything.** Processes run through `Shell.run` (no shell string,
    timeout, capped output); usage HTTP through `HTTPClient` (HTTPS, no
    redirects, 15 s, 1 MB; credentials only to `UsageHosts`). Update downloads go through `UpdateDownloader`
@@ -179,7 +179,7 @@ Codex windows: general buckets map to `session` / `weekly` / `review` /
    tools (`hdiutil`, `codesign`, `ditto`) also run through `Shell.run`; the
    only shell string is the fixed `/bin/sh` relaunch helper.
 6. **Never tint marks.** Marks use the inherited foreground; only meters and
-   percentages carry `MeterState` colours. Colour rules live in
+   percentages carry `MeterState` colors. Color rules live in
    `Meters` (`Logic/State.swift`): critical ≥ `criticalPercent` or `limited`,
    warning ≥ `warnPercent`, OpenRouter yellow when over the previous cycle.
 7. **OpenRouter history** keeps one current and up to 12 completed cycles
@@ -245,7 +245,7 @@ Codex windows: general buckets map to `session` / `weekly` / `review` /
     `.dmg.sig` does not verify (Ed25519, over the raw DMG bytes) against a key
     in `UpdateKeys.trusted`, and never mount or read the image before it does.
     The app inside must have bundle ID `com.crueber.agentic-apple` and a
-    version strictly newer than the running one (replay defence). There is no
+    version strictly newer than the running one (replay defense). There is no
     runtime override of the key list or the release feed — no setting,
     variable, file or argument. Install only into an installed copy in a
     writable Applications folder; never from the CLI modes, `swift run`, an
@@ -278,7 +278,7 @@ network or home directory inside `agentic-selftest`.
 **Live verification is required for collector changes and new providers.**
 Passing offline fixtures alone is not enough — real endpoints, Keychain
 encodings, headers (such as version-gated `User-Agent` strings) and macOS TCC
-behaviours only show up live. Before calling a collector change or new provider
+behaviors only show up live. Before calling a collector change or new provider
 done (and before pushing or tagging a release), build and verify the compiled
 binary live (`agentic-apple --json`, inspecting the affected provider's actual
 `available`, `tier`, `limits`, `windows`, `resetsAt`, `status` and `error`

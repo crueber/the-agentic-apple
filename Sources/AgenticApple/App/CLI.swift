@@ -188,7 +188,7 @@ enum CLI {
 
     static func json(providers: [Provider], history: CycleHistory, settings: SettingsSnapshot, now: Double) -> String {
         let warn = Double(settings.warnPercent), critical = Double(settings.criticalPercent)
-        // UsageCache.slim re-sanitises every string; providers never carry key material.
+        // UsageCache.slim re-sanitizes every string; providers never carry key material.
         let out = providers.map(UsageCache.slim).map { p in
             ProviderOut(provider: p, shown: settings.visibility[p.id] != false,
                         windows: Meters.windowsFor(p, history: history, warn: warn, critical: critical).map { w in

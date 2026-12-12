@@ -135,7 +135,7 @@ public struct Budget: Codable, Equatable, Sendable {
     }
 }
 
-/// The normalised shape every provider collector produces — the same shape as
+/// The normalized shape every provider collector produces — the same shape as
 /// the reference plugin's `collect.js`.
 public struct Provider: Codable, Equatable, Sendable, Identifiable {
     public var id: ProviderID

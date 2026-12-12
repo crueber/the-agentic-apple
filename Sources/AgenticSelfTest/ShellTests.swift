@@ -86,8 +86,8 @@ enum ShellTests {
         t.equal(fail.stdoutText, "out\n")
         t.equal(fail.stderrText, "err\n")
 
-        let signalled = Shell.run("/bin/sh", ["-c", "kill -9 $$"], timeout: 5)
-        t.check(signalled.status != 0 && !signalled.ok, "a signalled child is a failure (\(signalled.status))")
+        let signaled = Shell.run("/bin/sh", ["-c", "kill -9 $$"], timeout: 5)
+        t.check(signaled.status != 0 && !signaled.ok, "a signaled child is a failure (\(signaled.status))")
 
         let fed = Shell.run("/bin/cat", [], input: Data("piped input".utf8), timeout: 5)
         t.equal(fed.stdoutText, "piped input", "input reaches stdin")

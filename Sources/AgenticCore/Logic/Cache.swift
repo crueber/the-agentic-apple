@@ -14,10 +14,10 @@ import Foundation
 ///   - `static func parse(_ raw: String, now: Double) -> UsageCache?`
 ///   - `static func parse(data: Data, now: Double) -> UsageCache?`
 ///         nil for garbage or another version; unknown/broken providers are dropped
-///         one by one; timestamps > 5 min in the future become 0; everything re-sanitised
+///         one by one; timestamps > 5 min in the future become 0; everything re-sanitized
 ///   - `func write(to url: URL) throws`    parent dir created/forced to 0700, atomic write, file 0600
 ///   - `static func read(from url: URL, now: Double) -> UsageCache?`
-///   - `static func slim(_ provider: Provider) -> Provider`   sanitised copy (≤ 16 limits, 12 budgets,
+///   - `static func slim(_ provider: Provider) -> Provider`   sanitized copy (≤ 16 limits, 12 budgets,
 ///         bounded display-safe strings, finite numbers) — what the cache stores
 ///   - `static func defaultURL(home:) -> URL`   ~/Library/Caches/com.crueber.agentic-apple/usage.json
 public struct UsageCache: Equatable, Sendable {
@@ -46,7 +46,7 @@ public struct UsageCache: Equatable, Sendable {
         home.appendingPathComponent("Library/Caches/com.crueber.agentic-apple/usage.json")
     }
 
-    // MARK: sanitising
+    // MARK: sanitizing
 
     static func finite(_ x: Double, _ fallback: Double = 0) -> Double { x.isFinite ? x : fallback }
 

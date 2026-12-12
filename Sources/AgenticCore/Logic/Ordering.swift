@@ -16,7 +16,7 @@ import Foundation
 /// - `Ordering.shownProviders(_ list: [Provider], visibility: [ProviderID: Bool]) -> [Provider]`
 ///       filter an ordered list by the switches, keeping its order (bar list)
 /// - `Ordering.moveOrder(_ order: String, id: ProviderID, delta: Int) -> [ProviderID]`
-///       swap with a neighbour inside the saved order (no-op at the edges / when id not saved)
+///       swap with a neighbor inside the saved order (no-op at the edges / when id not saved)
 /// - `Ordering.reorderInsert(_ order: String, visibleIDs: [ProviderID], id: ProviderID, insertIndex: Int) -> [ProviderID]`
 ///       full new order after dropping `id` at `insertIndex` among the visible rows;
 ///       hidden agents keep their place

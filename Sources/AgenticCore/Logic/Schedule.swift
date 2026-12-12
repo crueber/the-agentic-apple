@@ -14,7 +14,7 @@ import Foundation
 ///       false while within 30 s (manual) / 60 s (automatic) of the last attempt
 /// - `Schedule.nextFailures(_ failures: Int) -> Int`  failure counter after one more failure (cap 20)
 /// - `Schedule.clampInt(_ value: Double?, _ low: Int, _ high: Int, fallback: Int) -> Int`
-///       settings sanitiser: interval (60…3600, 300), thresholds (0…100, 70 / 90)
+///       settings sanitizer: interval (60…3600, 300), thresholds (0…100, 70 / 90)
 public enum Schedule {
     public static let autoMinMs: Double = 60_000
     public static let forceMinMs: Double = 30_000

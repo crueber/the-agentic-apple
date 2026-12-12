@@ -70,7 +70,7 @@ enum OpenCodeTests {
             t.equal(p.error, "")
             t.equal(p.source, "opencode-api")
             t.equal(p.status, "Go")
-            t.equal(p.tier, "demo \u{2039}team\u{203A}", "workspace name, sanitised")
+            t.equal(p.tier, "demo \u{2039}team\u{203A}", "workspace name, sanitized")
             t.check(p.readAt > 0, "readAt set")
             t.equal(p.limits.count, 3)
             t.equal(p.limits.map(\.key), ["session", "weekly", "monthly"])
@@ -253,7 +253,7 @@ extension OpenCodeTests {
             t.equal(p.source, "opencode-direct")
             t.equal(p.error, "")
             t.equal(p.status, "Go")
-            t.equal(p.tier, "demo \u{2039}team\u{203A}", "workspace from the credential's orgName, sanitised")
+            t.equal(p.tier, "demo \u{2039}team\u{203A}", "workspace from the credential's orgName, sanitized")
             t.equal(requests.all.map(\.0), [OpenCodeCollector.goUsageEndpoint, "https://opencode.ai/console/api/policies/current-budgets"])
             if requests.all.count == 2 {
                 t.equal(requests.all[0].1["Authorization"], "Bearer synthetic-access")

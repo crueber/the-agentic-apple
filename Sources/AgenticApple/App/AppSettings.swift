@@ -104,7 +104,7 @@ final class AppSettings: ObservableObject {
     nonisolated static let defaultAverageMonths = 2
     nonisolated static func clampAverageMonths(_ n: Int) -> Int { min(12, max(0, n)) }
 
-    /// "show" + capitalised id, exactly as the reference: showOpenrouter, showOpencode, …
+    /// "show" + capitalized id, exactly as the reference: showOpenrouter, showOpencode, …
     nonisolated static func showKey(_ id: ProviderID) -> String {
         "show" + id.rawValue.prefix(1).uppercased() + id.rawValue.dropFirst()
     }

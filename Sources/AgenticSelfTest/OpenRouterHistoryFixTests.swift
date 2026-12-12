@@ -56,7 +56,7 @@ extension OpenRouterTests {
         t.equal(adopted?.scope, Money.accountWideLabel, "adopts the scope")
         t.equal(adopted?.completed.map(\.spend), [50, 40], "keeps its cycles")
 
-        // Scope survives encoding and normalisation.
+        // Scope survives encoding and normalization.
         let data = try? JSONEncoder().encode(moved)
         let round = data.flatMap { try? JSONDecoder().decode(CycleHistory.self, from: $0) }
         t.equal(round, moved, "round trip with scope")

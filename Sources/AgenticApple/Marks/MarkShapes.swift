@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A traced vector drawn in its own view box and scaled (aspect preserved,
-/// centred) into whatever rect SwiftUI hands it. Fill it with
+/// centered) into whatever rect SwiftUI hands it. Fill it with
 /// `FillStyle(eoFill: true)` when `evenOdd` is set so holes stay open.
 struct VectorMark: Shape {
     let path: Path
@@ -65,7 +65,7 @@ enum MarkPaths {
 
 /// The OpenCode mark: a square frame (aspect 0.8) with a block rising from the
 /// bottom of the opening, drawn in a translucent foreground like the official
-/// grey block. Stroke is snapped to whole points as in the reference.
+/// gray block. Stroke is snapped to whole points as in the reference.
 struct OpenCodeMark: View {
     var size: CGFloat
 

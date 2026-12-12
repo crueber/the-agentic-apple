@@ -10,7 +10,7 @@ import Foundation
 /// - `save`: `security -i` (interactive), commands on **stdin**, never argv:
 ///   `delete-generic-password -s <service> -a default`, then
 ///   `add-generic-password -U -s <service> -a default -l "<label>" -w <key>`.
-///   `security -i` splits on whitespace, groups `"…"`/`'…'`, honours `\`, has
+///   `security -i` splits on whitespace, groups `"…"`/`'…'`, honors `\`, has
 ///   no `quit` (EOF ends it) and exits with the *last* command's status. The
 ///   key is limited to `allowedKeyCharacters` (no space, quote or backslash),
 ///   so it is always exactly one token.
@@ -43,7 +43,7 @@ public struct KeychainTool: Sendable {
         case key(String)
         case absent
         /// `security` answered with an error other than "not found" (a refused
-        /// or cancelled prompt, an item it may not read).
+        /// or canceled prompt, an item it may not read).
         case denied
         /// `security` could not be started or did not answer in time.
         case unavailable

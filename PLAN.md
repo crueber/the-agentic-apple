@@ -66,7 +66,7 @@ Sources/
     Model/               Provider, Limit, Money, Budget, Activity, Window, State
     Logic/               state math, ordering/visibility, OpenRouter cycle history,
                          formatting (percent, currency, counts, "Resets in 4d 0h"),
-                         tooltip/compact text, cache (de)serialisation, backoff
+                         tooltip/compact text, cache (de)serialization, backoff
     Providers/           one file per agent, all → Provider
       Sanitize.swift, Process.swift (run with timeout, bounded output),
       HTTP.swift (URLSession, timeout, 1 MB cap)
@@ -102,7 +102,7 @@ Sources/
     Marks/               the five monochrome marks as SwiftUI `Shape`s, ported
                          from the QML vectors
     Settings/            SwiftUI Settings window: bar style, per-agent show,
-                         interval, thresholds, colours, command paths, launch at
+                         interval, thresholds, colors, command paths, launch at
                          login (SMAppService)
     Store.swift          @Observable app state; refresh scheduler (default 5 min,
                          manual ≥30 s apart, failures back off 1→10 min); cache
@@ -121,12 +121,12 @@ docs/                    GitHub Pages static site (index.html, style, images)
 README.md, LICENSE (MIT), SECURITY.md, CHANGELOG.md, AGENTS.md
 ```
 
-Same normalised shape as the reference collector:
+Same normalized shape as the reference collector:
 `{ id, name, available, tier, status, hint, error, source, limits[{key,label,short,percent,resetsAt,stale}], activity, money, budgets }`.
 
-Behaviour carried over 1:1: automatic selection (agents with no plan/key/usage
+Behavior carried over 1:1: automatic selection (agents with no plan/key/usage
 stay out), default order OpenRouter → OpenCode → Grok → Codex → Claude with a
-saved order winning and new agents appended, per-agent show switches, colour
+saved order winning and new agents appended, per-agent show switches, color
 rules (critical ≥90 or source-limited, warn ≥70, OpenRouter yellow when over
 previous cycle, otherwise foreground), marks never tinted, OpenRouter
 previous-cycle baseline, Claude "Sign-in expired" state, Grok Bot stale reading.

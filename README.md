@@ -35,7 +35,7 @@ no Node, no Omarchy and no daemon of its own.
 - [Order, switches and dragging](#order-switches-and-dragging)
 - [Each agent in detail](#each-agent-in-detail)
 - [How it fetches](#how-it-fetches)
-- [Colours and thresholds](#colours-and-thresholds)
+- [Colors and thresholds](#colors-and-thresholds)
 - [Install](#install)
 - [Use](#use)
 - [Updates](#updates)
@@ -46,7 +46,7 @@ no Node, no Omarchy and no daemon of its own.
 - [Remove](#remove)
 - [Development](#development)
 - [Credits](#credits)
-- [Licence and trademarks](#licence-and-trademarks)
+- [License and trademarks](#license-and-trademarks)
 
 ## What you get
 
@@ -62,8 +62,8 @@ no Node, no Omarchy and no daemon of its own.
 Every agent gets:
 
 - its mark drawn as a monochrome vector that follows the menu bar's own
-  colour, light or dark, and stays crisp at menu bar size;
-- one meter per limit window (the bar draws the first three), coloured by that
+  color, light or dark, and stays crisp at menu bar size;
+- one meter per limit window (the bar draws the first three), colored by that
   window's own state;
 - a panel section with percentages, meters, reset countdowns and captions;
 - an optional local-activity line (today, or this week for Grok);
@@ -71,7 +71,7 @@ Every agent gets:
 
 The agent marks are deliberately **not** tinted by state. When something is at
 its limit, the meter and the percentage turn critical; the mark stays in the
-menu bar colour beside its neighbours.
+menu bar color beside its neighbors.
 
 Three bar styles are available: **Meters** (mark plus up to three tiny stacked
 meters, the default), **Percentages** (mark plus `5h 18% · 7d 62%`) and
@@ -98,7 +98,7 @@ own source says. The bar only draws the agents that pass:
 - **Codex** — appears when the Codex CLI is signed in to a plan with rate
   limits. An API-key sign-in has no plan limits and stays out of the bar.
 - **Claude** — appears when Claude Code has a plan or limits. An expired
-  sign-in still appears, labelled *Sign-in expired*, with a hint to run
+  sign-in still appears, labeled *Sign-in expired*, with a hint to run
   `claude auth login`.
 - **Antigravity** — appears when a running Antigravity language server (CLI,
   Desktop App or IDE) reports a plan or quota, or when the read-only OAuth
@@ -225,7 +225,7 @@ Management keys cannot run completions; the app only uses one to read usage.
     *$X.XX this month*. Rows are titled with the key's name (or `Key …` and
     four characters — never the full label).
 
-  The **menu bar** shows the mark, the credits left (`$20.81`, normal colour)
+  The **menu bar** shows the mark, the credits left (`$20.81`, normal color)
   and one meter — this month against the N-month average — when the usage
   meter is on and there is a baseline (Percentages style: `$20.81 · 82%`). Never key rows; Marks only
   stays marks only. If OpenRouter does not report credits for the account, it
@@ -301,7 +301,7 @@ starts and logs the answer to:
 
 The app scans that log backwards (at most 32 MB) for the last
 `billing: fetched credits config` line, and reads the plan pool's percentage,
-period and tier from it. The window is labelled from its own period: *Weekly
+period and tier from it. The window is labeled from its own period: *Weekly
 limit*, *Daily limit* or *Monthly limit*. For local activity it sums the
 numeric per-turn ledgers under `~/.grok/sessions/<workspace>/<session>/usage.json`
 for the current period. Prompts and responses are never opened. The Grok home is the **Grok home** setting, else `$GROK_HOME`, else
@@ -464,7 +464,7 @@ per-model quotas are grouped into shared pools (**Gemini Pro**, **Gemini Flash**
 ## How it fetches
 
 One collector feeds the whole app. Each provider keeps its own source, and the
-collector normalises them into the same shape:
+collector normalizes them into the same shape:
 
 | Agent | Source |
 | --- | --- |
@@ -504,7 +504,7 @@ Schedule and caching:
   Set the **opencode** or **codex** command in Settings if a tool still is not
   found.
 
-## Colours and thresholds
+## Colors and thresholds
 
 Each meter follows its own window:
 
@@ -513,11 +513,11 @@ Each meter follows its own window:
 2. **Orange / warning** — at or above `warnPercent` (default 70).
 3. **Yellow** — OpenRouter only: the current cycle is over the previous
    completed cycle.
-4. **Menu bar colour** — everything else.
+4. **Menu bar color** — everything else.
 
 `warningColor` and `criticalColor` override the built-in orange and red
 (tuned separately for light and dark menu bars); empty values keep the
-defaults. Agent marks always use the menu bar's own colour.
+defaults. Agent marks always use the menu bar's own color.
 
 ## Install
 
@@ -756,7 +756,7 @@ Open **Settings…** from the menu or the panel. It has five panes:
 | --- | --- |
 | **General** | Menu bar style (Meters, Percentages, Marks only); refresh interval (1 minute to 1 hour); local-activity line; Launch at login |
 | **Agents** | All six agents with drag handles and show switches, whether each is detected on this Mac, **Reset Order** |
-| **Thresholds** | Warning and critical sliders, warning and critical colours (**Use Default** clears them), a live preview |
+| **Thresholds** | Warning and critical sliders, warning and critical colors (**Use Default** clears them), a live preview |
 | **Advanced** | OpenRouter management key (**Save**, **Remove**, stored in the Keychain); paths to `opencode` and `codex`; Grok home, Grok Bot cache, Antigravity home, OpenCode auth file; **Reveal Cache in Finder**, **Clear Cache** |
 | **About** | Version and links |
 
@@ -902,7 +902,7 @@ after `-w`, so `security` asks for it instead of taking it on the command line).
   Claude's activity scan included) and fetches afresh; deleting the directory
   while the app is quit does the same.
 - **Untrusted text:** every string from a file, a command or the network is
-  bounded and neutralised before display; percentages are clamped to 0–100;
+  bounded and neutralized before display; percentages are clamped to 0–100;
   command output, files and responses are size- and time-limited.
 - **Executables run:** `/usr/bin/security`, `/usr/bin/sqlite3`, `/bin/ps`,
   `opencode`, `codex`, `mise` (only `mise which codex`, offline) and, once per launch, your
@@ -1067,7 +1067,7 @@ swift run agentic-apple --render-preview /tmp/previews
   preview, light and dark, at @2x, from the same invented data, plus extra
   states (empty panel, bar styles, edge cases). The images in `docs/images/`
   come from it.
-- `build-app.sh` honours `VERSION` (default: the `VERSION` file),
+- `build-app.sh` honors `VERSION` (default: the `VERSION` file),
   `BUILD_NUMBER` and `SCRATCH_PATH`.
 - CI (`.github/workflows/ci.yml`) runs the self-test and builds the app bundle
   and the DMG on a macOS runner for every push to `main` and every pull
@@ -1139,7 +1139,7 @@ The show switch (`show<Id>`), ordering, settings and CLI pick it up from
 ## Credits
 
 - A port of [Agent Meters](https://github.com/crueber/omarchy-plugin-agent-meters)
-  for Omarchy: its behaviour, text, colour rules and marks.
+  for Omarchy: its behavior, text, color rules and marks.
 - The Claude and Codex sources are ported from Omarchy's own collectors,
   `omarchy-agent-usage-claude` and `omarchy-agent-usage-codex`, in
   [omacom/omarchy](https://github.com/omacom/omarchy).
@@ -1147,7 +1147,7 @@ The show switch (`show<Id>`), ordering, settings and CLI pick it up from
 If The Agentic Apple saves you a surprise rate limit, consider
 [sponsoring](https://github.com/sponsors/crueber).
 
-## Licence and trademarks
+## License and trademarks
 
 [MIT](LICENSE). Claude and Anthropic are trademarks of Anthropic; Codex and
 OpenAI are trademarks of OpenAI; Grok and xAI are trademarks of their

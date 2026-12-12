@@ -122,12 +122,12 @@ enum CodexTests {
             t.equal(p.error, "Codex is not signed in.", "an error, so the merge keeps last-good limits")
         }
 
-        // Another server error → its message (sanitised).
+        // Another server error → its message (sanitized).
         do {
             let s = setup("codex-othererr")
             let p = await fast.collect(context(s, mode: "other-error"))
             t.equal(p.status, "Codex limits unavailable")
-            t.equal(p.error, "internal \u{2039}failure\u{203A}", "message passed through, sanitised")
+            t.equal(p.error, "internal \u{2039}failure\u{203A}", "message passed through, sanitized")
         }
 
         // Dead with stderr → its last words; dead and silent → login hint; stall → timeout.

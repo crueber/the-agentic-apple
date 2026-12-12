@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- American English spelling throughout the app and its documentation.
+
 ## 1.3.1 — 2026-12-02
 
 - **Keep the bar at the left end of the menu bar.** A new setting, off by

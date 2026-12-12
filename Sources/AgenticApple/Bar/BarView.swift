@@ -97,7 +97,7 @@ struct BarChip: View {
     }
 }
 
-/// One tiny horizontal meter: a thin rounded track and a fill in the window's colour.
+/// One tiny horizontal meter: a thin rounded track and a fill in the window's color.
 struct BarMeter: View {
     let window: MeterWindow
     let palette: Palette

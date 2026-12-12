@@ -230,7 +230,7 @@ enum OpenRouterTests {
             t.equal(http.calls.first?.headers["Authorization"], "Bearer sk-or-v1-demo-custom")
 
             let viaEnv = await c.collect(context(home: home, env: ["OPENROUTER_AUTH_FILE": custom.path], http: standardHTTP()))
-            t.equal(viaEnv.available, true, "OPENROUTER_AUTH_FILE honoured")
+            t.equal(viaEnv.available, true, "OPENROUTER_AUTH_FILE honored")
         }
 
         // OpenCode 2: `opencode auth export` — target first, then everything; key never on argv.

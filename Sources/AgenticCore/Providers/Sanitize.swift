@@ -30,7 +30,7 @@ public enum Sanitize {
         return String(s.prefix(max))
     }
 
-    /// Display-safe text: bounded, control characters removed, angle brackets neutralised.
+    /// Display-safe text: bounded, control characters removed, angle brackets neutralized.
     public static func plain(_ value: Any?, max: Int = 200) -> String {
         let s = text(value, max: max)
         var out = ""

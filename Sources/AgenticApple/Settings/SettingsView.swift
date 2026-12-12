@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 import AgenticCore
 
-/// Settings: General, Agents, Thresholds & Colours, Advanced, About.
+/// Settings: General, Agents, Thresholds & Colors, Advanced, About.
 struct SettingsView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var store: Store
@@ -203,7 +203,7 @@ private extension String {
     func ifEmpty(_ fallback: String) -> String { isEmpty ? fallback : self }
 }
 
-// MARK: - Thresholds & colours
+// MARK: - Thresholds & colors
 
 private struct ThresholdsPane: View {
     @ObservedObject var settings: AppSettings
@@ -227,10 +227,10 @@ private struct ThresholdsPane: View {
                 Text("A window the source marks as limited is always critical. OpenRouter turns yellow when this cycle is over the previous one.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Colours") {
+            Section("Colors") {
                 colorRow("Warning", hex: $settings.warningColor, state: .warning)
                 colorRow("Critical", hex: $settings.criticalColor, state: .critical)
-                Text("Agent marks always use the menu bar's own colour.")
+                Text("Agent marks always use the menu bar's own color.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Preview") {

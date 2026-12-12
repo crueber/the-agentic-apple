@@ -3,7 +3,7 @@ import Foundation
 /// Meter state and the windows (meters) each provider contributes. Ported from
 /// the reference plugin's `Model.js`.
 ///
-/// Colour rules (README "Colours and thresholds"), per window:
+/// Color rules (README "Colors and thresholds"), per window:
 ///   1. `.critical` — percent ≥ critical (default 90), or the source marks the window `limited`
 ///   2. `.warning`  — percent ≥ warn (default 70)
 ///   3. `.yellow`   — OpenRouter only: this cycle is over the previous completed cycle
@@ -28,10 +28,10 @@ import Foundation
 /// - `Meters.barMeters(...) -> [MeterWindow]`           bar windows actually drawn as mini meters
 /// - `Meters.barDollarsText(...) -> String`             OpenRouter's "$4.20" bar text, "" when none
 ///       (account-wide: credits left, else this month's spend; no meters drawn)
-/// - `Meters.barDollarsColor(...) -> MeterState`        its colour (normal account-wide)
+/// - `Meters.barDollarsColor(...) -> MeterState`        its color (normal account-wide)
 /// - `Meters.isAccountWide(_:)`, `Meters.creditsLeft(_:) -> Double?`  OpenRouter management-key mode
 ///   (`windowsFor(..., keyRows:)` keeps only the first N `key-` rows)
-/// - `Meters.providerColor(...) -> MeterState`          colour of the bar text for a provider (meters
+/// - `Meters.providerColor(...) -> MeterState`          color of the bar text for a provider (meters
 ///       ranked first; OpenRouter's yellow only when no other window is elevated)
 /// - `Meters.summaryWindow(_ windows:) -> MeterWindow?` headline window: highest live meter, else highest
 /// - `Meters.isAlarming(...) -> Bool`                   providerColor == .critical
@@ -58,7 +58,7 @@ public struct MeterWindow: Equatable, Sendable {
     public var limited: Bool
     /// Threshold state; `.yellow` is reported as `.normal` here.
     public var state: MeterState
-    /// The colour to draw with (may be `.yellow`).
+    /// The color to draw with (may be `.yellow`).
     public var color: MeterState
     public var mode: WindowMode
     /// OpenRouter: whether a meter (rather than just the mark) belongs in the bar.
@@ -262,7 +262,7 @@ public enum Meters {
 
     static func limitWindow(_ limit: Limit, warn: Double, critical: Double) -> MeterWindow {
         if let amount = limit.amount {
-            // A value row: a dollar figure, no meter, no percent, never coloured.
+            // A value row: a dollar figure, no meter, no percent, never colored.
             return MeterWindow(key: limit.key, label: limit.label, short: limit.short, detail: limit.label,
                                percent: 0, resetsAt: limit.resetsAt, stale: limit.stale, limited: false,
                                mode: .dollars, meterVisible: false, spend: amount,
@@ -318,7 +318,7 @@ public enum Meters {
         return Format.currency(spend)
     }
 
-    /// Colour of OpenRouter's bar figure: the money window's, or normal account-wide.
+    /// Color of OpenRouter's bar figure: the money window's, or normal account-wide.
     public static func barDollarsColor(_ provider: Provider?, history: CycleHistory = .empty,
                                        warn: Double = defaultWarn, critical: Double = defaultCritical) -> MeterState {
         if isAccountWide(provider) { return .normal }
@@ -329,7 +329,7 @@ public enum Meters {
                                      warn: Double = defaultWarn, critical: Double = defaultCritical) -> MeterState {
         let windows = windowsFor(provider, history: history, warn: warn, critical: critical)
         if windows.contains(where: { $0.limited }) { return .critical }
-        // The most severe colour among the live windows: critical, warning, then
+        // The most severe color among the live windows: critical, warning, then
         // OpenRouter's yellow (over its baseline, whatever its percent), then normal.
         // So a yellow 120% never masks a key at 95%.
         let live = windows.filter { !$0.stale }

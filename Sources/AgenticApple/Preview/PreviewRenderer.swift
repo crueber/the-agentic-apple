@@ -81,7 +81,7 @@ struct PanelCard: View {
     }
 }
 
-/// A slice of the menu bar: a couple of neighbouring extras, our item, the clock.
+/// A slice of the menu bar: a couple of neighboring extras, our item, the clock.
 private struct MenuBarStrip: View {
     let state: DisplayState
     let scheme: ColorScheme

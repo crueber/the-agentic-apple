@@ -111,7 +111,7 @@ extension OpenRouterTests {
             t.equal(byKey["key-9999ffff"]?.resetsAt, 0, "null reset → 0")
             t.equal(byKey["key-f01d4a2b"]?.label, "My Production Key")
             t.equal(byKey["key-a1b2c3d4"]?.label, "Key \u{2026}beef", "fallback: last 4 of the label")
-            t.equal(byKey["key-0000aaaa"]?.label, "Bot \u{2039}b\u{203A}", "name sanitised")
+            t.equal(byKey["key-0000aaaa"]?.label, "Bot \u{2039}b\u{203A}", "name sanitized")
             t.equal(byKey["key-a1b2c3d4"]?.short, "key")
             t.check(p.limits.allSatisfy { !$0.label.contains(fullLabel) && !$0.label.contains("sk-or-v1") },
                     "a label never carries the full key label")

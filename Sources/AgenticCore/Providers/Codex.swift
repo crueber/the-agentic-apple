@@ -719,7 +719,7 @@ final class RPCClient: @unchecked Sendable {
     }
 
     /// Close stdin; SIGTERM the process group, wait a second, then SIGKILL it.
-    /// The group is signalled even when the leader already exited (it is not
+    /// The group is signaled even when the leader already exited (it is not
     /// reaped yet, so the id is still ours): that is how grandchildren of a
     /// stalled or crashed server are not orphaned.
     func shutdown() {

@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 import AgenticCore
 
-/// Colours for meter states. Resolved per colour scheme explicitly (not through
+/// Colors for meter states. Resolved per color scheme explicitly (not through
 /// dynamic NSColors) so the live bar, the panel and ImageRenderer previews agree.
 struct Palette: Equatable {
     /// User overrides as "#rrggbb"; nil = system default.

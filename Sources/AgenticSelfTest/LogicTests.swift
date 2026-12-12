@@ -2,7 +2,7 @@ import Foundation
 import AgenticCore
 
 /// Ports the reference plugin's scripts/test-model.js, plus cases for the
-/// behaviour it leaves untested (schedule, merge, limited, cache files).
+/// behavior it leaves untested (schedule, merge, limited, cache files).
 enum LogicTests {
     static func utc(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 0) -> Double {
         var cal = Calendar(identifier: .gregorian)
@@ -210,7 +210,7 @@ enum LogicTests {
         t.equal(Meters.summaryWindow(Meters.windowsFor(onlyValues))?.mode, .dollars, "no meter → no headline percent")
         t.check(Meters.highestMeterPercent([onlyValues]) == nil, "credits never reach the hero")
 
-        // Bar: the credits figure only, normal colour, no meters, in every style's text.
+        // Bar: the credits figure only, normal color, no meters, in every style's text.
         t.check(Meters.isAccountWide(p), "account-wide")
         t.equal(Meters.creditsLeft(p), 20.81)
         t.equal(Meters.barMeters(p).count, 0)
@@ -259,7 +259,7 @@ enum LogicTests {
         calmOver.limits = [limits[0]]
         t.equal(Meters.providerColor(calmOver, history: hist), .yellow, "yellow when nothing else is elevated")
 
-        // Two observed months: averaged, labelled by month.
+        // Two observed months: averaged, labeled by month.
         let two = CycleHistory(current: Cycle(key: "c", end: cycleEnd, spend: 49.93, lastObservedAt: now),
                                previous: Cycle(key: "p", end: utc(2026, 11, 1), spend: 60, lastObservedAt: utc(2026, 11, 1)),
                                older: Cycle(key: "o", end: utc(2026, 10, 1), spend: 62.4, lastObservedAt: utc(2026, 10, 1))).normalized()
@@ -284,7 +284,7 @@ enum LogicTests {
         t.equal(Meters.windowsFor(zeroBase)[0].mode, .dollars, "zero baseline → dollars")
         t.equal(Meters.barMeters(zeroBase).count, 0)
 
-        // Per-key (inference) mode: previous-cycle behaviour unchanged, even with an older cycle.
+        // Per-key (inference) mode: previous-cycle behavior unchanged, even with an older cycle.
         let perKeyMoney = Money(label: "key", limit: nil, spend: 8, resetInterval: "monthly", resetsAt: cycleEnd)
         let perKeyW = Meters.openrouterWindow(provider(.openrouter, money: perKeyMoney), history: two)!
         t.equal(perKeyW.effectiveLimit, 60, "per-key uses the previous cycle only")
@@ -422,7 +422,7 @@ enum LogicTests {
         t.equal(same.advanced(with: nil, now: now), same)
         t.equal(same.advanced(with: money(9, 0), now: now), same)
 
-        // Normalisation drops a previous that ends after current, and a history without current.
+        // Normalization drops a previous that ends after current, and a history without current.
         let odd = CycleHistory(current: Cycle(key: "", end: cycleEnd, spend: -4, lastObservedAt: now),
                                previous: Cycle(key: "p", end: cycleEnd + day, spend: 1, lastObservedAt: 0)).normalized()
         t.check(odd.previous == nil, "previous after current dropped")
@@ -473,8 +473,8 @@ enum LogicTests {
         t.equal(slim.tier, "\u{2039}b\u{203A}Max\u{2039}/b\u{203A}")
         t.equal(slim.limits.count, 9)
         t.equal(UsageCache.slim(provider(.claude, limits: (0..<20).map { limit("k\($0)", 1) })).limits.count, 16, "credits + 12 OpenRouter keys fit")
-        t.check(slim.money?.limit == nil && slim.money?.spend == 0, "money numbers sanitised")
-        t.check(!UsageCache(providers: [dirty]).serialize().isEmpty, "non-finite numbers still serialise")
+        t.check(slim.money?.limit == nil && slim.money?.spend == 0, "money numbers sanitized")
+        t.check(!UsageCache(providers: [dirty]).serialize().isEmpty, "non-finite numbers still serialize")
 
         // File I/O: 0700 directory (forced even if it existed), atomic write, round trip.
         let home = Fixtures.tempHome("logic-cache")

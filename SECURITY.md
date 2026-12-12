@@ -85,7 +85,7 @@ automatically** setting (`autoUpdate`).
    hold exactly one `.app` (a real directory, not a symlink), whose
    `Info.plist` has the bundle ID `com.crueber.agentic-apple` and a version
    equal to the release's and **strictly newer** than the running copy. This
-   in-bundle check is the replay defence: an older, validly signed release
+   in-bundle check is the replay defense: an older, validly signed release
    cannot be served to downgrade you.
 5. `codesign --verify --deep --strict` on the mounted app; then
    `ditto --noqtn` to a hidden staging folder beside the installed bundle
@@ -292,7 +292,7 @@ app runs whatever executable you point it at.
 - `~/Library/Caches/com.crueber.agentic-apple/` — directory mode `0700`,
   files `0600`, written atomically:
   - `usage.json`: displayed numbers, plan labels, statuses, hints and errors
-    (sanitised), reset times, activity counts, the masked OpenRouter key label,
+    (sanitized), reset times, activity counts, the masked OpenRouter key label,
     and the OpenRouter previous-cycle baseline;
   - `claude-activity.json`: today's incremental transcript scan — transcript
     file paths, sizes, byte offsets, counts and 64-bit FNV hashes of message and
@@ -320,10 +320,10 @@ app runs whatever executable you point it at.
 ## Text and inputs
 
 Every string that comes from a file, a command or a network response is
-bounded and neutralised before display (control characters removed, angle
+bounded and neutralized before display (control characters removed, angle
 brackets replaced). Percentages are clamped to 0–100, numbers must be finite,
 collection sizes are bounded, files are size-checked before they are read, and
-the cache is re-sanitised when it is loaded. A cache with timestamps from the
+the cache is re-sanitized when it is loaded. A cache with timestamps from the
 future is distrusted.
 
 ## Preview images
