@@ -217,8 +217,8 @@ private struct ThresholdsPane: View {
         Form {
             Section("Thresholds") {
                 Picker("Color windows by", selection: $settings.dynamicThresholds) {
-                    Text("How full they are").tag(false)
                     Text("Their pace").tag(true)
+                    Text("How full they are").tag(false)
                 }
                 .pickerStyle(.radioGroup)
                 if settings.dynamicThresholds {

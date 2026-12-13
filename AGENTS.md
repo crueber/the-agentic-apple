@@ -224,7 +224,7 @@ Codex windows: general buckets map to `session` / `weekly` / `review` /
    screen changes and every 30 s; throttled, and suspended until the next app
    launch when a recreation doesn't reach the left end); macOS 26 ignores a saved position for the left
    end, and new items always land leftmost), `antigravityHome` (string, default `""`),
-   `dynamicThresholds` (bool, default false), `paceWarnPercent` (int 50–400,
+   `dynamicThresholds` (bool, default true), `paceWarnPercent` (int 50–400,
    default 100), `paceCriticalPercent` (int 50–400, default 150),
    `paceIgnoreUsagePercent` (int 0–60, default 15), `paceLockTimePercent` (int
    0–50, default 15), `openrouterKeyRows` (int 0–12,

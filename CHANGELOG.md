@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Color by pace is now the default.** Windows are colored by their pace
+  unless you chose otherwise: if you picked **How full they are** in
+  **Settings → Thresholds**, that choice stays. Pace is listed first there.
 - A social preview card for links to the project (1200 × 630): the icon, the
   name and the menu bar with its panel. `--render-preview` writes it as
   `social-preview.png`; the website and the README use it.

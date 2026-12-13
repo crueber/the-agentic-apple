@@ -208,7 +208,7 @@ struct SettingsSnapshot: Sendable {
     var authFile = ""
     var openrouterKeyRows = 3
     var openrouterAverageMonths = 2
-    var dynamicThresholds = false
+    var dynamicThresholds = true
     var paceWarnPercent = Int(PaceRule.defaultWarn)
     var paceCriticalPercent = Int(PaceRule.defaultCritical)
     var paceIgnoreUsagePercent = Int(PaceRule.defaultIgnoreUsage)
@@ -247,7 +247,7 @@ struct SettingsSnapshot: Sendable {
         s.openrouterAverageMonths = AppSettings.clampAverageMonths(
             Schedule.clampInt((d.object(forKey: K.openrouterAverageMonths) as? NSNumber)?.doubleValue, 0, 12,
                               fallback: AppSettings.defaultAverageMonths))
-        s.dynamicThresholds = d.object(forKey: K.dynamicThresholds) as? Bool ?? false
+        s.dynamicThresholds = d.object(forKey: K.dynamicThresholds) as? Bool ?? true
         s.paceWarnPercent = AppSettings.clampPace(d.object(forKey: K.paceWarnPercent), AppSettings.paceRange,
                                                   fallback: PaceRule.defaultWarn)
         s.paceCriticalPercent = AppSettings.clampPace(d.object(forKey: K.paceCriticalPercent), AppSettings.paceRange,

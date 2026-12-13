@@ -506,7 +506,7 @@ Each meter follows its own window. **Settings → Thresholds** colors every
 window one of two ways — all by how full they are, or all by their pace, never
 a mix.
 
-**How full they are** (static, the default):
+**How full they are** (static):
 
 1. **Red / critical** — at or above `criticalPercent` (default 90), or a window
    the source marks as limited.
@@ -515,7 +515,7 @@ a mix.
    completed cycle.
 4. **Menu bar color** — everything else.
 
-**Their pace** (dynamic, `dynamicThresholds`): pace is the share of a window
+**Their pace** (dynamic, `dynamicThresholds`, the default): pace is the share of a window
 used divided by the share of its time gone. At 100% the window runs out
 exactly when it resets; 40% of a weekly limit two days in is a pace of 140%.
 
@@ -785,7 +785,7 @@ Open **Settings…** from the menu or the panel. It has five panes:
 | --- | --- |
 | **General** | Menu bar style (Meters, Percentages, Marks only); refresh interval (1 minute to 1 hour); local-activity line; Launch at login |
 | **Agents** | All six agents with drag handles and show switches, whether each is detected on this Mac, **Reset Order** |
-| **Thresholds** | Color by how full a window is (warning and critical sliders) or by its pace (warning and critical pace, the usage to ignore at the start, the share of time to hold at the end); warning and critical colors (**Use Default** clears them); a live preview |
+| **Thresholds** | Color by a window's pace (the default: warning and critical pace, the usage to ignore at the start, the share of time to hold at the end) or by how full it is (warning and critical sliders); warning and critical colors (**Use Default** clears them); a live preview |
 | **Advanced** | OpenRouter management key (**Save**, **Remove**, stored in the Keychain); paths to `opencode` and `codex`; Grok home, Grok Bot cache, Antigravity home, OpenCode auth file; **Reveal Cache in Finder**, **Clear Cache** |
 | **About** | Version and links |
 
@@ -826,7 +826,7 @@ Use the types shown: a `show…` key written as a string reads as *shown*.
 | `refreshIntervalSec` | int | `300` | Automatic refresh, clamped to 60–3600 |
 | `warnPercent` | int | `70` | Warning threshold, 0–100 |
 | `criticalPercent` | int | `90` | Critical threshold, 0–100 |
-| `dynamicThresholds` | bool | `false` | Color every window by its pace instead of the two thresholds above (see [Colors and thresholds](#colors-and-thresholds)) |
+| `dynamicThresholds` | bool | `true` | Color every window by its pace instead of the two thresholds above; `false` colors by how full it is (see [Colors and thresholds](#colors-and-thresholds)) |
 | `paceWarnPercent` | int | `100` | Dynamic: pace that turns a window orange, 50–400 |
 | `paceCriticalPercent` | int | `150` | Dynamic: pace that turns a window red, 50–400 |
 | `paceIgnoreUsagePercent` | int | `15` | Dynamic: share of a window used before it can be colored, 0–60 |
