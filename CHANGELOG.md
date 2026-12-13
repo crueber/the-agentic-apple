@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.1 — 2026-12-13
 
 - **Color by pace is now the default.** Windows are colored by their pace
   unless you chose otherwise: if you picked **How full they are** in
