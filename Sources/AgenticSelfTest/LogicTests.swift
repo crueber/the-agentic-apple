@@ -112,9 +112,6 @@ enum LogicTests {
         t.equal(Meters.highest(Meters.windowsFor(many))?.key, "weekly")
         t.equal(Meters.highest(many.limits)?.key, "weekly")
         t.equal(Meters.highest([limit("x", 5), limit("y", 5)])?.key, "x", "ties keep the first")
-        t.equal(Meters.highestMeterPercent([calm, many]), 95)
-        t.equal(Summary.heroPercentText([calm]), "75%")
-        t.equal(Summary.heroPercentText([]), "")
     }
 
     // MARK: formatting
@@ -204,11 +201,9 @@ enum LogicTests {
 
         // Headline: never Credits; the highest key meter.
         t.equal(Meters.summaryWindow(windows)?.key, "key-aaaa1111")
-        t.equal(Meters.highestMeterPercent([p]), 80)
         var onlyValues = p
         onlyValues.limits = [limits[0], limits[2]]
         t.equal(Meters.summaryWindow(Meters.windowsFor(onlyValues))?.mode, .dollars, "no meter → no headline percent")
-        t.check(Meters.highestMeterPercent([onlyValues]) == nil, "credits never reach the hero")
 
         // Bar: the credits figure only, normal color, no meters, in every style's text.
         t.check(Meters.isAccountWide(p), "account-wide")

@@ -45,14 +45,6 @@ struct DisplayState: Equatable {
         Meters.windowsFor(p, history: history, warn: warn, critical: critical, keyRows: openrouterKeyRows, pace: pace)
     }
 
-    var heroPercent: String {
-        Summary.heroPercentText(barProviders, history: history, warn: warn, critical: critical, pace: pace)
-    }
-
-    var heroPercentState: MeterState {
-        Meters.heroState(barProviders, history: history, warn: warn, critical: critical, pace: pace)
-    }
-
     var heroMeta: String {
         var parts: [String] = []
         let n = availableProviders.count

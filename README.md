@@ -720,8 +720,8 @@ In the panel:
 - **Hover** the menu bar item — a tooltip with every shown agent's windows and
   reset times.
 
-The panel header shows the number of agents, how many are hidden, when the
-numbers were read, and the highest limit currently in the menu bar.
+The panel header shows the number of agents, how many are hidden and when the
+numbers were read.
 
 ## Updates
 

@@ -38,10 +38,8 @@ import Foundation
 ///       ranked first; OpenRouter's yellow only when no other window is elevated)
 /// - `Meters.summaryWindow(_ windows:) -> MeterWindow?` headline window: highest live meter, else highest
 /// - `Meters.isAlarming(...) -> Bool`                   providerColor == .critical
-/// - `Meters.highestMeterPercent(_ providers:, history:, warn:, critical:) -> Double?`  hero figure
 ///
 /// - `Meters.budgetState(_ budget:, warn:, critical:, pace:) -> MeterState`  OpenCode budget rows
-/// - `Meters.heroState(_ providers:, history:, warn:, critical:, pace:) -> MeterState`  hero color
 ///
 /// All `warn`/`critical` parameters default to 70/90, `history` to `.empty` and
 /// `pace` to nil (static thresholds).
@@ -423,40 +421,5 @@ public enum Meters {
                                   warn: Double = defaultWarn, critical: Double = defaultCritical,
                                   pace: Pace? = nil) -> Bool {
         providerColor(provider, history: history, warn: warn, critical: critical, pace: pace) == .critical
-    }
-
-    /// Largest meter-mode percent across providers (the panel hero), nil when none.
-    public static func highestMeterPercent(_ providers: [Provider], history: CycleHistory = .empty,
-                                           warn: Double = defaultWarn, critical: Double = defaultCritical) -> Double? {
-        var top: Double?
-        for p in providers {
-            for w in windowsFor(p, history: history, warn: warn, critical: critical) where w.mode == .meter {
-                if top == nil || w.percent > top! { top = w.percent }
-            }
-        }
-        return top
-    }
-
-    /// The panel hero's color. Static: the threshold state of the highest meter
-    /// percent. Dynamic: the state of that same window (the worst one when several
-    /// share the top percent), so the figure and its color agree.
-    public static func heroState(_ providers: [Provider], history: CycleHistory = .empty,
-                                 warn: Double = defaultWarn, critical: Double = defaultCritical,
-                                 pace: Pace? = nil) -> MeterState {
-        guard let pace else {
-            guard let top = highestMeterPercent(providers, history: history, warn: warn, critical: critical) else { return .normal }
-            return stateOf(top, warn: warn, critical: critical)
-        }
-        func rank(_ s: MeterState) -> Int {
-            switch s { case .critical: return 2; case .warning: return 1; case .normal, .yellow: return 0 }
-        }
-        var best: MeterWindow?
-        for p in providers {
-            for w in windowsFor(p, history: history, pace: pace) where w.mode == .meter {
-                if let b = best, w.percent < b.percent || (w.percent == b.percent && rank(w.state) <= rank(b.state)) { continue }
-                best = w
-            }
-        }
-        return best?.state ?? .normal
     }
 }

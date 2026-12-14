@@ -23,7 +23,6 @@ import Foundation
 /// - `Summary.moneySummary(_ money: Money) -> String`  "$30.00 credits left · $20.00 monthly limit" | "No key limit"
 ///       | "" for the account-wide (management key) block
 /// - `Summary.budgetValueText(_ budget: Budget) -> String`  "$3.00 / $10.00"
-/// - `Summary.heroPercentText(_ providers:, history:, warn:, critical:) -> String` highest meter "%", ""
 public enum Summary {
     static let dot = " \u{00B7} "
 
@@ -159,12 +158,5 @@ public enum Summary {
 
     public static func budgetValueText(_ budget: Budget) -> String {
         Format.currency(budget.spend) + " / " + Format.currency(budget.limit)
-    }
-
-    public static func heroPercentText(_ providers: [Provider], history: CycleHistory = .empty,
-                                       warn: Double = Meters.defaultWarn, critical: Double = Meters.defaultCritical,
-                                       pace: Pace? = nil) -> String {
-        guard let top = Meters.highestMeterPercent(providers, history: history, warn: warn, critical: critical) else { return "" }
-        return Format.percentText(top)
     }
 }

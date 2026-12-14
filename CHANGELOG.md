@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **No more percentage in the panel header.** The badge beside the refresh
+  button showed the single highest window across every agent, which read like
+  an overall total: one full window made it say 100%. Each agent's own
+  percentage is still beside its name.
 - **Codex and ChatGPT share one allowance.** Since December 2026, OpenAI
   counts ChatGPT and Codex use against the same limits on Plus, Pro and
   Business. On those plans the Codex row now reads *Plus · shared with

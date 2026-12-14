@@ -220,8 +220,6 @@ enum PaceTests {
         t.equal(Meters.providerColor(p, pace: pace), .warning)
         t.equal(Meters.isAlarming(p, pace: pace), false)
         t.equal(Meters.isAlarming(p), true, "the static view would alarm")
-        t.equal(Meters.heroState([p]), .critical, "static hero: the top percent's threshold")
-        t.equal(Meters.heroState([p], pace: pace), .normal, "dynamic hero: the top window's own color")
 
         // Captions and tooltips say why.
         t.check(Summary.windowCaption(dyn[1], now: now).contains("pace 140%"), "caption shows the pace")

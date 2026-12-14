@@ -180,7 +180,6 @@ private struct DragGhost: View {
 struct PanelHero: View {
     let state: DisplayState
     let actions: PanelActions
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         HStack(spacing: 11) {
@@ -194,18 +193,6 @@ struct PanelHero: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
-            let top = state.heroPercent
-            if !top.isEmpty {
-                Text(top)
-                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(state.palette.color(state.heroPercentState, scheme))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(Color.primary.opacity(0.07)))
-                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5))
-                    .help("Highest limit in the menu bar")
-                    .accessibilityLabel(Text("Highest limit \(top)"))
-            }
             HStack(spacing: 2) {
                 HoverIconButton(systemName: "arrow.clockwise",
                                 help: state.busy ? "Refreshing…"
