@@ -1,11 +1,7 @@
 # Changelog
 
-## Unreleased
+## 1.4.2 — 2026-12-14
 
-- **No more percentage in the panel header.** The badge beside the refresh
-  button showed the single highest window across every agent, which read like
-  an overall total: one full window made it say 100%. Each agent's own
-  percentage is still beside its name.
 - **Codex and ChatGPT share one allowance.** Since December 2026, OpenAI
   counts ChatGPT and Codex use against the same limits on Plus, Pro and
   Business. On those plans the Codex row now reads *Plus · shared with
@@ -16,6 +12,10 @@
   daily and annual windows get their own names.
 - Codex recognizes more plans: the Enterprise variants `hc_consumption`, `law`
   and `finserv`, and Academic Researchers (`sci`, `sci_plus`).
+- **No more percentage in the panel header.** The badge beside the refresh
+  button showed the single highest window across every agent, which read like
+  an overall total: one full window made it say 100%. Each agent's own
+  percentage is still beside its name.
 
 ## 1.4.1 — 2026-12-13
 
