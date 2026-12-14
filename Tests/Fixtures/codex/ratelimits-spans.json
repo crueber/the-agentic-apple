@@ -1,0 +1,4 @@
+{"rateLimitsByLimitId":{
+ "codex":{"limitId":"codex","planType":"sci","primary":{"usedPercent":5,"windowDurationMins":1440,"resetsAt":1794927600},"secondary":{"usedPercent":30,"windowDurationMins":525600,"resetsAt":1795132800}},
+ "codex_o3":{"limitId":"codex_o3","limitName":"o3","primary":{"usedPercent":20,"windowDurationMins":290,"resetsAt":1794927600}}
+}}

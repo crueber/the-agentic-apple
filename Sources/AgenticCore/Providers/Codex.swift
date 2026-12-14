@@ -346,7 +346,7 @@ public struct CodexCollector: ProviderCollector {
                let acct = (account["result"] as? [String: Any])?["account"] as? [String: Any] {
                 plan = nonEmpty(acct["planType"]) ?? nonEmpty(acct["type"]) ?? ""
             }
-            result.tier = Sanitize.plain(planName(plan), max: 60)
+            result.tier = Sanitize.plain(tierName(plan), max: 60)
             result.limits = bucketLimits(buckets)
             if let spend = individualSpendLimit(buckets, rpcResult) { result.limits.append(spend) }
             result.ok = true
@@ -398,14 +398,14 @@ public struct CodexCollector: ProviderCollector {
         else { return nil }
         let mins = Sanitize.number(window["windowDurationMins"]) ?? 0
         let label: String
-        if mins == 10080 {
-            label = "Weekly (7-day)"
-        } else if mins != 0, mins.truncatingRemainder(dividingBy: 60) == 0 {
-            label = "\(Int(mins / 60))h window"
-        } else if mins != 0 {
-            label = mins == mins.rounded() ? "\(Int(mins))m window" : "\(mins)m window"
-        } else {
-            label = "Limit"
+        switch windowSpan(mins) {
+        case .session?: label = "5h window"
+        case .daily?: label = "Daily"
+        case .weekly?: label = "Weekly (7-day)"
+        case .monthly?: label = "Monthly"
+        case .annual?: label = "Annual"
+        case nil:
+            label = fallbackLabel(mins)
         }
         let reset = Sanitize.number(window["resetsAt"]) ?? 0
         return (RawLimit(label: label, percent: Sanitize.clamp(used, 0, 100),
@@ -413,7 +413,43 @@ public struct CodexCollector: ProviderCollector {
                          windowMs: mins > 0 ? mins * 60_000 : nil), mins)
     }
 
+    /// The window lengths Codex's own `/status` names (`get_limits_duration`
+    /// in codex-rs): 5 hours, a day, a week, 30 days and 365 days, each within 5%.
+    enum WindowSpan { case session, daily, weekly, monthly, annual }
+
+    static func windowSpan(_ minutes: Double) -> WindowSpan? {
+        func near(_ expected: Double) -> Bool { minutes >= expected * 0.95 && minutes <= expected * 1.05 }
+        let day = 24.0 * 60
+        if near(5 * 60) { return .session }
+        if near(day) { return .daily }
+        if near(7 * day) { return .weekly }
+        if near(30 * day) { return .monthly }
+        if near(365 * day) { return .annual }
+        return nil
+    }
+
+    /// A window of no named length: its hours or minutes.
+    static func fallbackLabel(_ mins: Double) -> String {
+        let label: String
+        if mins != 0, mins.truncatingRemainder(dividingBy: 60) == 0 {
+            label = "\(Int(mins / 60))h window"
+        } else if mins != 0 {
+            label = mins == mins.rounded() ? "\(Int(mins))m window" : "\(mins)m window"
+        } else {
+            label = "Limit"
+        }
+        return label
+    }
+
     static func windowTitle(_ minutes: Double) -> String {
+        switch windowSpan(minutes) {
+        case .session?: return "Session"
+        case .daily?: return "Daily"
+        case .weekly?: return "Weekly"
+        case .monthly?: return "Monthly"
+        case .annual?: return "Annual"
+        case nil: break
+        }
         if minutes >= 28 * 24 * 60 { return "Monthly" }
         if minutes >= 24 * 60 { return "Weekly" }
         if minutes > 0 { return "Session" }
@@ -508,15 +544,39 @@ public struct CodexCollector: ProviderCollector {
         "edu": "Edu",
         "edu_plus": "Edu Plus",
         "edu_pro": "Edu Pro",
+        "hc_consumption": "Enterprise",
+        "hc": "Enterprise",
+        "law": "Enterprise",
+        "finserv": "Enterprise",
+        "education": "Edu",
+        "sci": "Academic Researchers",
+        "sci_plus": "Academic Researchers Plus",
     ]
 
     static func planName(_ plan: String) -> String {
         planNames[plan] ?? plan.replacingOccurrences(of: "_", with: " ")
     }
 
+    /// The plans whose allowance ChatGPT and Codex share since December 2026
+    /// (OpenAI help article 20001625: Plus, Pro and Business). The usage
+    /// response carries no flag for it, so the plan decides.
+    static let sharedWithChatGPT: Set<String> = [
+        "plus", "pro", "prolite", "promax",
+        "team", "self_serve_business_usage_based", "self_serve_business_prolite",
+    ]
+    static let sharedNote = "shared with ChatGPT"
+
+    /// The panel's tier: the plan, plus the shared-allowance note where it applies.
+    static func tierName(_ plan: String) -> String {
+        let name = planName(plan)
+        guard sharedWithChatGPT.contains(plan), !name.isEmpty else { return name }
+        return "\(name) · \(sharedNote)"
+    }
+
     // MARK: - Display mapping (the reference's codexBase / codexLimit / codexRank)
 
-    static let baseOrder: [String: Int] = ["session": 0, "weekly": 1, "review": 2, "spend": 3, "monthly": 4, "other": 5]
+    static let baseOrder: [String: Int] = ["session": 0, "daily": 1, "weekly": 2, "review": 3, "spend": 4,
+                                           "monthly": 5, "annual": 6, "other": 7]
 
     static func base(_ title: String) -> String {
         let lower = title.lowercased()
@@ -524,8 +584,10 @@ public struct CodexCollector: ProviderCollector {
         if lower.contains("session") || lower.contains("5-hour") || lower.contains("5h") || lower.contains("hour window") {
             return "session"
         }
+        if lower.contains("daily") { return "daily" }
         if lower.contains("week") || lower.contains("7-day") { return "weekly" }
         if lower.contains("month") { return "monthly" }
+        if lower.contains("annual") { return "annual" }
         if lower.contains("spend") { return "spend" }
         return "other"
     }
@@ -539,7 +601,9 @@ public struct CodexCollector: ProviderCollector {
         switch base {
         case "session": short = "5h"
         case "weekly": short = "7d"
+        case "daily": short = "1d"
         case "monthly": short = "1m"
+        case "annual": short = "1y"
         case "review": short = "rev"
         case "spend": short = "$"
         default: short = label.isEmpty ? "limit" : String(label.prefix(6))

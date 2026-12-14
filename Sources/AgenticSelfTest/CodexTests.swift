@@ -63,7 +63,7 @@ enum CodexTests {
             t.equal(p.hint, "", "no hint when healthy")
             t.equal(p.status, "")
             t.equal(p.available, true)
-            t.equal(p.tier, "Plus", "plan name")
+            t.equal(p.tier, "Plus · shared with ChatGPT", "plan name, shared with ChatGPT")
             t.near(p.readAt, now.timeIntervalSince1970 * 1000, 1, "readAt = now")
             t.equal(p.limits.map(\.key), ["session", "weekly", "scoped-weekly", "scoped-review"], "keys + order")
             t.equal(p.limits.map(\.label), ["Session (5-hour)", "Weekly (7-day)", "o3 Weekly", "Code review Weekly"], "labels")
@@ -84,7 +84,7 @@ enum CodexTests {
         do {
             let s = setup("codex-legacy")
             let p = await fast.collect(context(s, response: "codex/ratelimits-legacy.json"))
-            t.equal(p.tier, "Pro 200", "plan from account/read")
+            t.equal(p.tier, "Pro 200 · shared with ChatGPT", "plan from account/read")
             t.equal(p.limits.map(\.key), ["session", "weekly"])
             t.near(p.limits.first?.percent ?? -1, 61.5)
             t.near(p.limits.last?.percent ?? -1, 100, 0.001, "clamped to 100")
@@ -94,7 +94,7 @@ enum CodexTests {
         do {
             let s = setup("codex-spend")
             let p = await fast.collect(context(s, response: "codex/ratelimits-spend.json"))
-            t.equal(p.tier, "Business", "team → Business")
+            t.equal(p.tier, "Business · shared with ChatGPT", "team → Business, shared with ChatGPT")
             t.equal(p.limits.count, 1)
             t.equal(p.limits.first?.key, "scoped-spend", "reference key for the titled spend row")
             t.equal(p.limits.first?.label, "Spend limit")
@@ -243,7 +243,7 @@ enum CodexTests {
             let p = await fast.collect(context(s, searchPath: path))
             t.check(launched(s), "real install launched")
             t.equal(p.available, true, "newest mise install used: \(p.error)")
-            t.equal(p.tier, "Plus")
+            t.equal(p.tier, "Plus · shared with ChatGPT")
         }
 
         // npm global inside a mise node version: `bin/codex` → a `#!/usr/bin/env node`
@@ -333,7 +333,7 @@ extension CodexTests {
             t.equal(p.source, "codex-direct")
             t.equal(p.error, "")
             t.equal(p.available, true)
-            t.equal(p.tier, "Plus")
+            t.equal(p.tier, "Plus · shared with ChatGPT")
             t.near(p.readAt, now.timeIntervalSince1970 * 1000, 1)
             t.equal(requests.all.count, 1, "one request")
             if let (url, headers) = requests.all.first {
@@ -363,13 +363,50 @@ extension CodexTests {
             let a = setup("codex-direct-spend-parity")
             let viaServer = await fast.collect(context(a, response: "codex/ratelimits-spend.json"))
             t.equal(p.source, "codex-direct")
-            t.equal(p.tier, "Business")
+            t.equal(p.tier, "Business · shared with ChatGPT")
             t.equal(p.limits.map(\.key), viaServer.limits.map(\.key), "spend parity: keys")
             t.equal(p.limits.map(\.percent), viaServer.limits.map(\.percent), "spend parity: percent")
             t.equal(p.limits.map(\.resetsAt), viaServer.limits.map(\.resetsAt), "spend parity: reset")
             t.equal(p.limits.map(\.windowMs), viaServer.limits.map(\.windowMs), "spend parity: window")
             t.check(p.limits.allSatisfy { $0.resetsAt == 0 || ($0.windowMs ?? 0) >= 28 * PaceMath.dayMs },
                     "the spend cap is paced over the month to its reset")
+        }
+
+        // Shared ChatGPT and Codex allowance (December 2026): Pro and Business Premium
+        // have a weekly window only, in either slot; Free has one 30-day window.
+        for (name, wham, server, keys, labels, shorts, windowMs, tier) in [
+            ("weekly-only", "codex/wham-usage-weekly-only.json", "codex/ratelimits-weekly-only.json",
+             ["weekly"], ["Weekly (7-day)"], ["7d"], [PaceMath.weekMs], "Pro 200 · shared with ChatGPT"),
+            ("secondary-only", "codex/wham-usage-secondary-only.json", "codex/ratelimits-secondary-only.json",
+             ["weekly"], ["Weekly (7-day)"], ["7d"], [PaceMath.weekMs], "Business Premium · shared with ChatGPT"),
+            ("monthly", "codex/wham-usage-monthly.json", "codex/ratelimits-monthly.json",
+             ["monthly"], ["Monthly"], ["1m"], [30 * PaceMath.dayMs], "Free"),
+        ] as [(String, String, String, [String], [String], [String], [Double], String)] {
+            let s = setup("codex-direct-\(name)", auth: chatgptAuth(token: valid))
+            let p = await fast.collect(context(s, http: whamHTTP(wham, Requests())))
+            let a = setup("codex-server-\(name)")
+            let viaServer = await fast.collect(context(a, response: server))
+            t.equal(p.source, "codex-direct", "\(name): direct")
+            t.equal(viaServer.source, "codex-app-server", "\(name): app-server")
+            for (path, q) in [("direct", p), ("app-server", viaServer)] {
+                t.equal(q.limits.map(\.key), keys, "\(name) \(path): keys")
+                t.equal(q.limits.map(\.label), labels, "\(name) \(path): labels")
+                t.equal(q.limits.map(\.short), shorts, "\(name) \(path): shorts")
+                t.equal(q.limits.compactMap(\.windowMs), windowMs, "\(name) \(path): window length")
+                t.equal(q.tier, tier, "\(name) \(path): tier")
+            }
+            t.equal(p.limits.map(\.percent), viaServer.limits.map(\.percent), "\(name): parity percents")
+            t.equal(p.limits.map(\.resetsAt), viaServer.limits.map(\.resetsAt), "\(name): parity resets")
+        }
+
+        // Window names follow Codex's /status: daily, annual, and ±5% of five hours is a session.
+        do {
+            let s = setup("codex-spans")
+            let p = await fast.collect(context(s, response: "codex/ratelimits-spans.json"))
+            t.equal(p.limits.map(\.key), ["daily", "annual", "scoped-session"], "spans: keys")
+            t.equal(p.limits.map(\.label), ["Daily", "Annual", "o3 Session"], "spans: labels")
+            t.equal(p.limits.map(\.short), ["1d", "1y", "5h"], "spans: shorts")
+            t.equal(p.tier, "Academic Researchers", "sci plan name, not shared")
         }
 
         // Expired token: no request at all, the app-server runs (and may renew Codex's own sign-in).

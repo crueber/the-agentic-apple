@@ -18,7 +18,7 @@ import Foundation
 /// Codex renew its own sign-in.
 ///
 /// The response is translated into the app-server's bucket shape and mapped
-/// by the same `bucketLimits` / `mapLimits` / `planName`, so both paths yield
+/// by the same `bucketLimits` / `mapLimits` / `tierName`, so both paths yield
 /// identical keys, labels and tier.
 extension CodexCollector {
     public static let usageEndpoint = "https://chatgpt.com/backend-api/wham/usage"
@@ -66,7 +66,7 @@ extension CodexCollector {
         if let spend = individualSpendLimit(buckets, [:]) { raw.append(spend) }
         guard !raw.isEmpty else { return nil }
         var provider = Provider(id: .codex, source: "codex-direct")
-        provider.tier = Sanitize.plain(planName(nonEmpty(json["plan_type"]) ?? ""), max: 60)
+        provider.tier = Sanitize.plain(tierName(nonEmpty(json["plan_type"]) ?? ""), max: 60)
         provider.hint = ""
         provider.limits = mapLimits(raw)
         provider.readAt = nowMs

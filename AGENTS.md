@@ -142,9 +142,16 @@ one row per model (key = model slug, plus the window when it is not weekly).
 Utilization is already a percentage. Rank: session, weekly, model-scoped,
 monthly, other.
 
-Codex windows: general buckets map to `session` / `weekly` / `review` /
-`spend` / `monthly`; a non-general bucket carries its name in `title`
+Codex windows: a window's length names it as Codex's `/status` does
+(`windowSpan`, ±5%: 5 h, day, week, 30 days, 365 days → `session`, `daily`,
+`weekly`, `monthly`, `annual`; others `Nh window`); general buckets map to those
+keys plus `review` / `spend`; a non-general bucket carries its name in `title`
 (`o3 Weekly`) and maps to a `scoped-` key ranked after every general window.
+Any window may be absent (Pro and Business Premium: weekly only; a Free
+account was seen with one monthly window). The tier is `tierName`: `planName` plus ` · shared with ChatGPT` for
+the plans in `sharedWithChatGPT` (Plus, Pro, Business), whose allowance ChatGPT
+and Codex share since December 2026; the wire has no flag for it. The Omarchy
+plugin's `collect.js` mirrors all of this.
 
 ## Invariants
 

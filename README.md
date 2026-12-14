@@ -51,7 +51,7 @@ no Node, no Omarchy and no daemon of its own.
 | **OpenRouter** | OpenRouter mark + meter, or dollars | This cycle's spend against the key's own limit (or the previous cycle), account credits, reset; with a [management key](#management-key-account-wide), the credits left in the bar, this month's spend across every key and the keys used most |
 | **OpenCode** | OpenCode mark + up to three meters | 5-hour session, weekly, monthly, Console budgets, today's activity |
 | **Grok** | Grok mark + plan and Grok Bot meters | Weekly (or daily/monthly) plan limit, Grok Bot's separate weekly allowance, this week's local activity |
-| **Codex** | Codex mark + up to three meters | Session, weekly, code review, model-scoped allowances, a Business seat's spend cap |
+| **Codex** | Codex mark + up to three meters | Session, weekly (shared with ChatGPT on Plus, Pro and Business), monthly, code review, model-scoped allowances, a Business seat's spend cap |
 | **Claude** | Anthropic asterisk + up to three meters | Session (5-hour), weekly (7-day), model-scoped allowances (e.g. Fable weekly), today's activity |
 | **Antigravity** | Antigravity mark + up to three meters | Session (5-hour) and Weekly (7-day) limits (plus shared Claude & GPT buckets when used), or per-pool model quotas |
 
@@ -93,6 +93,9 @@ own source says. The bar only draws the agents that pass:
   is enough — no Grok CLI needed).
 - **Codex** — appears when the Codex CLI is signed in to a plan with rate
   limits. An API-key sign-in has no plan limits and stays out of the bar.
+  Since December 2026, Plus, Pro and Business share one allowance between
+  ChatGPT and Codex, so on those plans the meters count ChatGPT use too and
+  the plan reads *Plus · shared with ChatGPT*.
 - **Claude** — appears when Claude Code has a plan or limits. An expired
   sign-in still appears, labeled *Sign-in expired*, with a hint to run
   `claude auth login`.
@@ -353,12 +356,20 @@ and speaks newline-delimited JSON-RPC to it on stdio: `initialize` →
 to name the plan). The process is shut down as soon as it answers; each request
 has an 8-second timeout. What it shows:
 
-- the general **session** and **weekly** windows;
+- the general windows, named by length as Codex's `/status` names them (each
+  within 5%): **session** (5 hours), **daily**, **weekly**, **monthly** (30 days)
+  and **annual**. Any of them may be missing: Pro and Business Premium have a
+  weekly window only, and a Free account has been seen with a single
+  monthly one;
 - **code-review** windows when the account has them;
 - a **model's own allowance**, titled with its name and span, kept as a
   separate row;
 - a Business seat's **spend cap** when that is what the app-server reports;
-- the plan as Codex's own `/status` names it (*Plus*, *Pro 200*, *Business*, …).
+- the plan as Codex's own `/status` names it (*Plus*, *Pro 200*, *Business*, …),
+  followed by *shared with ChatGPT* on the plans whose allowance ChatGPT and
+  Codex share (Plus, Pro and Business, per OpenAI's
+  [shared usage limits](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits)).
+  The usage response carries no flag for this, so the plan decides.
 
 Finding `codex`: the **codex** setting if set; else the first real `codex` on
 the search path, skipping mise shims and other lazy launchers; else

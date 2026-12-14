@@ -1,0 +1,3 @@
+{"rateLimitsByLimitId":{
+ "codex":{"limitId":"codex","planType":"free","primary":{"usedPercent":12,"windowDurationMins":43200,"resetsAt":1795132800}}
+}}

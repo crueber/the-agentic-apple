@@ -38,7 +38,7 @@ enum PreviewFixture {
                             activity: Activity(period: "week", prompts: 2, tokens: 1_200_000),
                             readAt: now)
 
-        let codex = Provider(id: .codex, available: true, tier: "Plus", source: "fixture",
+        let codex = Provider(id: .codex, available: true, tier: "Plus · shared with ChatGPT", source: "fixture",
                              limits: [
                                 Limit(key: "session", label: "Session (5-hour)", short: "5h", percent: 12,
                                       resetsAt: now + 7 * hour + 12 * minute),
@@ -87,7 +87,7 @@ enum PreviewFixture {
                               ],
                               activity: Activity(period: "today", prompts: 9, tokens: 640_000),
                               readAt: now)
-        let codex = Provider(id: .codex, available: true, tier: "Plus", source: "fixture",
+        let codex = Provider(id: .codex, available: true, tier: "Plus · shared with ChatGPT", source: "fixture",
                              limits: [
                                 limit("session", "Session (5-hour)", "5h", 34, left: 1.5 * hour, of: h5),
                                 limit("weekly", "Weekly (7-day)", "7d", 48, left: 5 * day, of: d7),
