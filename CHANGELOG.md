@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Grok's unified billing.** A unified-billing Grok account counts usage
+  against a monthly included quota, which the app now reads from Grok's billing
+  service (`GET /v1/billing`) beside the credits window. An account with only
+  that quota shows one **Monthly limit**; a grandfathered weekly plan keeps its
+  **Weekly limit**; an account with both shows both. A new unified account with
+  no monthly quota yet keeps its weekly window at 0%.
+- A fresh Grok Bot reading replaces a Grok CLI window whose period has already
+  ended, instead of showing a stale *Weekly limit* beside it. A Grok Bot
+  reading without an included allowance no longer shows a meter.
+
 ## 1.4.2 — 2026-12-14
 
 - **Codex and ChatGPT share one allowance.** Since December 2026, OpenAI

@@ -302,8 +302,9 @@ extension GrokTests {
             t.equal(p.error, "")
             t.equal(p.tier, "SuperGrok")
             t.near(p.readAt, now.timeIntervalSince1970 * 1000, 1, "readAt = now for a live answer")
-            t.equal(p.limits.map(\.key), ["weekly", "bot"], "plan + bot")
-            t.equal(requests.all.count, 1)
+            t.equal(p.limits.map(\.key), ["weekly", "bot"], "plan + bot; the monthly answer has no quota")
+            t.equal(requests.all.map(\.0), [GrokCollector.billingEndpoint, GrokCollector.monthlyEndpoint],
+                    "a unified account's weekly window: the monthly quota is asked too")
             if let (url, headers) = requests.all.first {
                 t.equal(url, GrokCollector.billingEndpoint)
                 t.equal(headers["Authorization"], "Bearer synthetic-key")
@@ -336,6 +337,7 @@ extension GrokTests {
             let p = await c.collect(context(home, http: billingHTTP(requests)))
             t.equal(p.source, "grok-direct")
             t.equal(p.limits.map(\.key), ["weekly"])
+            t.check(requests.all.allSatisfy { $0.1["x-grok-client-version"] == nil }, "neither call has a version")
             t.equal(p.tier, "", "the billing answer names no plan; without a log there is none")
             t.equal(requests.all.first?.1["x-grok-client-version"], nil, "no version header without a log")
         }
@@ -357,7 +359,7 @@ extension GrokTests {
             writeAuth(home, expires: valid)
             let requests = Requests()
             let p = await c.collect(context(home, http: billingHTTP(requests, status: status, body: body)))
-            t.equal(requests.all.count, 1, "\(label): tried once")
+            t.equal(requests.all.count, 1, "\(label): tried once, no monthly call")
             t.equal(p.source, "grok-log", "\(label): log line used")
             t.near(p.limits.first?.percent ?? -1, 37.5, 0.001, "\(label): log numbers")
         }
@@ -370,6 +372,144 @@ extension GrokTests {
             let p = await c.collect(context(home, http: billingHTTP(requests)))
             t.check(requests.all.isEmpty, "foreign issuer → no request")
             t.equal(p.source, "grok-log")
+        }
+
+        await unified(t)
+    }
+}
+
+// MARK: - Unified billing (credits window + monthly quota)
+
+extension GrokTests {
+    /// Answers by URL; anything else is a 404.
+    static func routedHTTP(_ requests: Requests, _ routes: [String: (Int, String)]) -> HTTPClient {
+        HTTPClient { url, headers in
+            requests.add(url, headers)
+            guard let (status, body) = routes[url] else { return HTTPResponse(status: 404, body: Data()) }
+            return HTTPResponse(status: status, body: Data(body.utf8))
+        }
+    }
+
+    static func credits(_ extra: String = "", unified: Bool = true) -> String {
+        #"{"config":{\#(extra)"isUnifiedBillingUser":\#(unified),"currentPeriod":{"type":"USAGE_PERIOD_TYPE_WEEKLY","start":"2026-11-15T12:00:00Z","end":"2026-11-27T12:00:00Z"}}}"#
+    }
+
+    static func monthlyDoc(quota: Double, used: Double) -> String {
+        #"{"config":{"monthlyLimit":{"val":\#(quota)},"used":{"val":\#(used)},"billingPeriodStart":"2026-11-07T12:00:00Z","billingPeriodEnd":"2026-12-05T12:00:00Z"}}"#
+    }
+
+    static func unified(_ t: TestRun) async {
+        let c = GrokCollector()
+        let valid = "2026-11-17T18:00:00.000000Z"
+        let creditsURL = GrokCollector.billingEndpoint
+        let monthlyURL = GrokCollector.monthlyEndpoint
+        let monthEnd = 1_796_472_000_000.0 // 2026-12-05T12:00:00Z
+
+        func home(_ label: String, log: String = #"{"ver":"1.0.116","ts":"2026-11-17T11:59:00Z","msg":"billing: fetched credits config","ctx":{"subscriptionTier":"SuperGrok"}}"#) -> URL {
+            let h = Fixtures.tempHome(label)
+            writeAuth(h, expires: valid)
+            writeLog(h, log + "\n")
+            return h
+        }
+
+        // A new unified-billing account: no credits window, only the monthly quota. One bar.
+        do {
+            let requests = Requests()
+            let p = await c.collect(context(home("grok-unified-monthly"), http: routedHTTP(requests, [
+                creditsURL: (200, credits()), monthlyURL: (200, monthlyDoc(quota: 1000, used: 250))])))
+            t.equal(p.source, "grok-direct")
+            t.equal(p.tier, "SuperGrok", "tier from the log line")
+            t.equal(requests.all.map(\.0), [creditsURL, monthlyURL], "credits, then the monthly quota")
+            t.equal(p.limits.map(\.key), ["monthly"], "only the monthly bar")
+            t.equal(p.limits.first?.label, "Monthly limit")
+            t.equal(p.limits.first?.short, "mo")
+            t.near(p.limits.first?.percent ?? -1, 25, 1e-9)
+            t.near(p.limits.first?.resetsAt ?? 0, monthEnd, 0.5)
+            t.near(p.limits.first?.windowMs ?? 0, 28 * 86_400_000, 0.5, "the billing period's own length")
+            t.equal(p.limits.first?.stale, false)
+            t.equal(p.available, true)
+        }
+
+        // A unified account that still has weekly credits shows both.
+        do {
+            let requests = Requests()
+            let p = await c.collect(context(home("grok-unified-both"), http: routedHTTP(requests, [
+                creditsURL: (200, credits(#""creditUsagePercent":10,"#)), monthlyURL: (200, monthlyDoc(quota: 1000, used: 500))])))
+            t.equal(p.limits.map(\.key), ["weekly", "monthly"])
+            t.equal(p.limits.map(\.label), ["Weekly limit", "Monthly limit"])
+            t.equal(p.limits.map(\.percent), [10, 50])
+        }
+
+        // A unified account with weekly credits whose monthly call fails keeps the weekly window.
+        do {
+            let p = await c.collect(context(home("grok-unified-monthly-down"), http: routedHTTP(Requests(), [
+                creditsURL: (200, credits(#""creditUsagePercent":10,"#)), monthlyURL: (500, "{}")])))
+            t.equal(p.source, "grok-direct")
+            t.equal(p.limits.map(\.key), ["weekly"], "the weekly window stands alone")
+        }
+
+        // A unified account with no monthly quota yet keeps its credits period at 0%.
+        do {
+            let p = await c.collect(context(home("grok-unified-zero"), http: routedHTTP(Requests(), [
+                creditsURL: (200, credits()), monthlyURL: (200, monthlyDoc(quota: 0, used: 0))])))
+            t.equal(p.limits.map(\.key), ["weekly"])
+            t.near(p.limits.first?.percent ?? -1, 0, 1e-9)
+            t.equal(p.source, "grok-direct")
+        }
+
+        // An older, non-unified plan: weekly only, no monthly call.
+        do {
+            let requests = Requests()
+            let p = await c.collect(context(home("grok-unified-old"), http: routedHTTP(requests, [
+                creditsURL: (200, credits(#""creditUsagePercent":12,"#, unified: false))])))
+            t.equal(requests.all.map(\.0), [creditsURL], "no monthly call for an old plan")
+            t.equal(p.limits.map(\.key), ["weekly"])
+            t.near(p.limits.first?.percent ?? -1, 12, 1e-9)
+        }
+
+        // The monthly quota cannot be read and the log has no window: say why, no fake bar.
+        do {
+            let log = #"{"ts":"2026-11-17T11:00:00Z","msg":"billing: fetched credits config","ctx":{"subscriptionTier":"SuperGrok","config":{"isUnifiedBillingUser":true,"currentPeriod":{"type":"USAGE_PERIOD_TYPE_WEEKLY","end":"2026-11-27T12:00:00Z"}}}}"#
+            let requests = Requests()
+            let p = await c.collect(context(home("grok-unified-down", log: log), http: routedHTTP(requests, [
+                creditsURL: (200, credits()), monthlyURL: (503, "{}")])))
+            t.equal(requests.all.count, 2)
+            t.equal(p.available, false, "no window to show")
+            t.equal(p.limits.count, 0)
+            t.check(p.error.contains("monthly quota"), "says the quota is live only: \(p.error)")
+        }
+
+        // A fresh Grok Bot reading drops an expired CLI window from an older entitlement.
+        do {
+            let h = Fixtures.tempHome("grok-stale-cli-fresh-bot")
+            copy("grok/bot", to: h.appendingPathComponent(appSupportBot))
+            writeLog(h, billingLine(ts: "2026-10-18T10:00:00Z", used: #""creditUsagePercent":2,"#,
+                                    start: "2026-11-05T00:00:00Z", end: "2026-11-12T00:00:00Z") + "\n")
+            let p = await c.collect(context(h))
+            t.equal(p.source, "grok-bot")
+            t.equal(p.limits.map(\.key), ["bot"], "only the current Grok Bot bar")
+            t.equal(p.error, "")
+
+            // A Bot reading that is itself stale does not drop the CLI window.
+            let later = Date(timeIntervalSince1970: 1_795_132_800 + 3600)
+            let q = await c.collect(context(h, now: later))
+            t.equal(q.limits.map(\.key), ["weekly", "bot"], "both stale: both kept")
+        }
+
+        // A Bot reading without an included allowance is not a meter.
+        do {
+            let h = Fixtures.tempHome("grok-bot-no-included")
+            let dir = h.appendingPathComponent(appSupportBot)
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            try? #"{"value":{"expiresAtMs":1795132800000,"reading":{"readAtMs":1794902400000,"usage":{"percentUsed":0,"nextResetMs":1795132800000,"grokPlanLabel":"Free","hasNonZeroIncludedLimit":false}}}}"#
+                .write(to: dir.appendingPathComponent("a.blob"), atomically: true, encoding: .utf8)
+            let alone = await c.collect(context(h))
+            t.equal(alone.available, false, "no CLI, no included Bot allowance: nothing to show")
+            t.equal(alone.limits.count, 0)
+
+            writeLog(h, billingLine(ts: "2026-11-17T10:00:00Z") + "\n")
+            let withCLI = await c.collect(context(h))
+            t.equal(withCLI.limits.map(\.key), ["weekly"], "the plan window only")
         }
     }
 }

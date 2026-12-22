@@ -213,7 +213,9 @@ The app makes requests of its own to these destinations (plus local loopback):
 - OpenAI (Codex, while its saved ChatGPT sign-in is valid):
   `GET https://chatgpt.com/backend-api/wham/usage`
 - xAI (Grok, while its saved sign-in is valid):
-  `GET https://cli-chat-proxy.grok.com/v1/billing?format=credits`
+  `GET https://cli-chat-proxy.grok.com/v1/billing?format=credits`, and for a
+  unified-billing account `GET https://cli-chat-proxy.grok.com/v1/billing` (its
+  monthly included quota)
 - OpenCode (while its saved sign-in is valid):
   `GET https://opencode.ai/zen/go/v1/usage` and
   `GET https://opencode.ai/console/api/policies/current-budgets`

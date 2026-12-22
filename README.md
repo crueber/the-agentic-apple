@@ -50,7 +50,7 @@ no Node, no Omarchy and no daemon of its own.
 | --- | --- | --- |
 | **OpenRouter** | OpenRouter mark + meter, or dollars | This cycle's spend against the key's own limit (or the previous cycle), account credits, reset; with a [management key](#management-key-account-wide), the credits left in the bar, this month's spend across every key and the keys used most |
 | **OpenCode** | OpenCode mark + up to three meters | 5-hour session, weekly, monthly, Console budgets, today's activity |
-| **Grok** | Grok mark + plan and Grok Bot meters | Weekly (or daily/monthly) plan limit, Grok Bot's separate weekly allowance, this week's local activity |
+| **Grok** | Grok mark + plan and Grok Bot meters | Weekly or monthly plan limit (only the windows the account has; both on a unified-billing account that carries both), Grok Bot's separate weekly allowance, this week's local activity |
 | **Codex** | Codex mark + up to three meters | Session, weekly (shared with ChatGPT on Plus, Pro and Business), monthly, code review, model-scoped allowances, a Business seat's spend cap |
 | **Claude** | Anthropic asterisk + up to three meters | Session (5-hour), weekly (7-day), model-scoped allowances (e.g. Fable weekly), today's activity |
 | **Antigravity** | Antigravity mark + up to three meters | Session (5-hour) and Weekly (7-day) limits (plus shared Claude & GPT buckets when used), or per-pool model quotas |
@@ -88,7 +88,7 @@ own source says. The bar only draws the agents that pass:
   OpenCode's saved sign-in, else through the installed `opencode`) reports a Go
   allowance.
 - **Grok** — appears when Grok's service (asked directly with the CLI's saved
-  sign-in) or its local billing snapshot has a reading, or
+  sign-in) or its local billing snapshot has a weekly or monthly reading, or
   when the Grok Bot desktop app has cached its weekly allowance (Grok Bot alone
   is enough — no Grok CLI needed).
 - **Codex** — appears when the Codex CLI is signed in to a plan with rate
@@ -277,17 +277,28 @@ its shape.
 ### Grok
 
 There is no API key to paste and no second login. First the app asks Grok's
-service directly, the same billing request the Grok CLI makes:
+service directly, with the same billing requests the Grok CLI makes:
 
 ```text
 GET https://cli-chat-proxy.grok.com/v1/billing?format=credits
+GET https://cli-chat-proxy.grok.com/v1/billing
 ```
 
-with the sign-in the CLI saved in `~/.grok/auth.json` (only its key, expiry
+The first carries the current period's included usage: a **Weekly limit** on a
+grandfathered weekly plan, or a **Monthly limit** when that is the period. A
+unified-billing account leaves its percentage out and counts usage against a
+monthly included quota instead, which the second request answers
+(`monthlyLimit` against `used`, ending at `billingPeriodEnd`). The second is
+only asked for a unified-billing account. The panel shows only the windows the
+account has: just the **Monthly limit** when the quota is the only one, both
+side by side when the account still has weekly credits too, and the weekly
+window at 0% while a new unified account has no monthly quota yet.
+
+Both requests use the sign-in the CLI saved in `~/.grok/auth.json` (only its key, expiry
 and user id are read). It is used only while it is valid, only sent to
 `cli-chat-proxy.grok.com`, and never renewed: xAI's renewal tokens work only
 once, so renewing one here would sign the CLI out. The request names the CLI
-version from Grok's log, never by running `grok`. The billing answer doesn't
+version from Grok's log, never by running `grok`. The billing answers don't
 name your plan, so the plan name also comes from Grok's newest log line.
 
 When that sign-in has expired or the request fails, the app falls back to what
@@ -301,7 +312,8 @@ starts and logs the answer to:
 The app scans that log backwards (at most 32 MB) for the last
 `billing: fetched credits config` line, and reads the plan pool's percentage,
 period and tier from it. The window is labeled from its own period: *Weekly
-limit*, *Daily limit* or *Monthly limit*. For local activity it sums the
+limit*, *Daily limit* or *Monthly limit*. A unified-billing account's monthly
+quota is not in that line, so it only appears while the sign-in is valid. For local activity it sums the
 numeric per-turn ledgers under `~/.grok/sessions/<workspace>/<session>/usage.json`
 for the current period. Prompts and responses are never opened. The Grok home is the **Grok home** setting, else `$GROK_HOME`, else
 `~/.grok`.
@@ -316,7 +328,10 @@ cache** setting, else `$GROK_BOT_HOME`, else
 
 Grok Bot on its own is enough: without the Grok CLI, Grok still appears with
 **Grok Bot weekly** and the plan label taken from the Bot's reading. Once the
-Grok CLI writes a billing snapshot, the plan's **Weekly limit** appears beside it.
+Grok CLI writes a billing snapshot, the plan's window appears beside it. A
+fresh Grok Bot reading replaces a CLI window whose period has already ended, so
+an account with just the Bot allowance shows one bar, not an old weekly window
+beside it. A Bot reading without an included allowance shows no meter.
 
 Open Grok Bot to refresh that cache. A reading past its expiry or its reset is
 shown as *stale* with an em dash.
@@ -477,7 +492,7 @@ collector normalizes them into the same shape:
 | --- | --- |
 | OpenRouter | A management key (`OPENROUTER_MANAGEMENT_KEY`, else the Keychain item via `security`) → `/api/v1/keys` and `/api/v1/credits`; otherwise `OPENROUTER_API_KEY`, an auth file, OpenCode's `auth.json`, or `opencode auth export`; then `/api/v1/key` and `/api/v1/credits` |
 | OpenCode | The saved sign-in in `opencode.db` → `opencode.ai/zen/go/v1/usage` and Console budgets; otherwise `opencode api --standalone GET /api/experimental/usage/limits` (falls back to an already-running service); activity from `opencode.db` via `sqlite3 -readonly` |
-| Grok | The saved sign-in in `~/.grok/auth.json` → `cli-chat-proxy.grok.com/v1/billing?format=credits`; otherwise `~/.grok/logs/unified.jsonl`; activity from `~/.grok/sessions/**/usage.json`; the Grok Bot app cache |
+| Grok | The saved sign-in in `~/.grok/auth.json` → `cli-chat-proxy.grok.com/v1/billing?format=credits`, plus `/v1/billing` for a unified-billing account's monthly quota; otherwise `~/.grok/logs/unified.jsonl`; activity from `~/.grok/sessions/**/usage.json`; the Grok Bot app cache |
 | Codex | The saved ChatGPT sign-in in `~/.codex/auth.json` → `chatgpt.com/backend-api/wham/usage`; otherwise `codex -s read-only -a on-request app-server` → `account/rateLimits/read` |
 | Claude | Keychain or `~/.claude/.credentials.json`, then `api.anthropic.com/api/oauth/usage`; activity from `~/.claude/projects` |
 | Antigravity | Running local `language_server_macos*` Connect-RPC on `127.0.0.1` (`GetUserStatus` / `RetrieveUserQuotaSummary`), else read-only Keychain `gemini` / `antigravity`, `antigravity-oauth-token` or `oauth_creds.json` → `daily-cloudcode-pa.googleapis.com`, else `agy -p /usage --output-format json` |

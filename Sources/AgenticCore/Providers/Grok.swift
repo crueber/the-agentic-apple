@@ -2,11 +2,20 @@ import Foundation
 
 /// Grok collector, ported from the reference plugin's `grok.js` + `collectGrok`.
 ///
-/// Direct first: the CLI's own billing call with its saved sign-in
-/// (`GrokDirect.swift`). Otherwise, as before: Grok's TUI logs the billing snapshot it fetched when a session starts as
-/// `billing: fetched credits config` in `~/.grok/logs/unified.jsonl`. That line
-/// carries the plan pool's usage percentage, its period and the tier. Reading it
-/// needs no token, no network and no Grok process of our own.
+/// Direct first: the CLI's own billing calls with its saved sign-in
+/// (`GrokDirect.swift`): the credits window and, for a unified-billing account,
+/// the monthly included quota. Otherwise Grok's TUI logs the billing snapshot it
+/// fetched when a session starts as `billing: fetched credits config` in
+/// `~/.grok/logs/unified.jsonl`. That line carries the current period's
+/// included usage, the period and the tier. Reading it needs no token, no
+/// network and no Grok process of our own.
+///
+/// Plan windows: only the ones the account has. A grandfathered weekly plan
+/// shows its **Weekly limit**; a unified-billing account with no credits window
+/// shows its **Monthly limit** (`/v1/billing`'s `monthlyLimit` against `used`);
+/// an account with both shows both. A unified account with no monthly quota yet
+/// keeps its 0% credits window. A fresh Grok Bot reading drops an expired CLI
+/// window instead of showing it beside the Bot meter.
 ///
 /// Local session ledgers (`sessions/<workspace>/<session>/usage.json`) give
 /// per-turn token counts for this period's activity. Only numbers are read;
@@ -27,19 +36,8 @@ public struct GrokCollector: ProviderCollector {
         let logURL = Self.grokHome(context).appendingPathComponent("logs/unified.jsonl")
         let found = await Blocking.run { Self.lastBillingMessage(logURL) }
         let version = Self.headerSafe(found.message?["ver"])
-        if var billing = await Self.fetchDirect(context, clientVersion: version) {
-            // The billing answer names no plan; the CLI adds `subscriptionTier`
-            // to its log line from elsewhere, so take it from the newest line.
-            if billing["subscriptionTier"] == nil,
-               let tier = (found.message?["ctx"] as? [String: Any])?["subscriptionTier"] {
-                billing["subscriptionTier"] = tier
-            }
-            let message: [String: Any] = ["ctx": billing, "ts": context.nowMs]
-            return await Blocking.run {
-                Self.collectSync(context, found: (message, ""), source: "grok-direct")
-            }
-        }
-        return await Blocking.run { Self.collectSync(context, found: found) }
+        let direct = await Self.fetchDirect(context, clientVersion: version)
+        return await Blocking.run { Self.collectSync(context, found: found, direct: direct) }
     }
 
     // MARK: - Paths
@@ -116,9 +114,10 @@ public struct GrokCollector: ProviderCollector {
         return (nil, "no billing snapshot in the Grok log yet")
     }
 
-    struct Snapshot {
-        var tier: String
-        var snapshotAt: Double
+    /// One plan window: the credits endpoint's current period, or a
+    /// unified-billing account's monthly included quota.
+    struct PlanWindow: Equatable {
+        var monthly: Bool
         var usedPercent: Double
         var periodType: String
         var periodStart: Double
@@ -126,35 +125,102 @@ public struct GrokCollector: ProviderCollector {
         var expired: Bool
     }
 
+    struct Snapshot {
+        var tier: String
+        var unified: Bool
+        var snapshotAt: Double
+        /// The credits window; nil on a unified-billing account that counts
+        /// usage against its monthly quota instead.
+        var window: PlanWindow?
+    }
+
+    static func isUnified(_ config: [String: Any]) -> Bool {
+        (config["isUnifiedBillingUser"] as? Bool) == true
+    }
+
+    /// A billing amount: `{"val": n}` or a bare number.
+    static func amount(_ value: Any?) -> Double? {
+        if let object = value as? [String: Any], let n = Sanitize.number(object["val"]) { return n }
+        return Sanitize.number(value)
+    }
+
+    /// The credits endpoint's one window: how much of the current period's
+    /// included usage is gone. A unified-billing account leaves
+    /// `creditUsagePercent` out and counts usage against the monthly quota
+    /// (nil, unless `unified` is false: the zero-quota fallback); an ended
+    /// period without a percentage says nothing; otherwise absent is 0%, as the
+    /// TUI renders a fresh period.
+    static func creditsWindow(_ config: [String: Any], nowMs: Double, unified: Bool) -> PlanWindow? {
+        guard let period = config["currentPeriod"] as? [String: Any] else { return nil }
+        let endMs = Sanitize.dateMs(period["end"])
+        guard endMs > 0 else { return nil }
+        var used = Sanitize.number(config["creditUsagePercent"])
+        if used == nil {
+            if unified && isUnified(config) { return nil }
+            if endMs <= nowMs { return nil }
+            used = 0
+        }
+        let type = Sanitize.text(period["type"], max: 60)
+        return PlanWindow(monthly: type.uppercased().contains("MONTH"),
+                          usedPercent: Sanitize.clamp(used ?? 0, 0, 100), periodType: type,
+                          periodStart: Sanitize.dateMs(period["start"]), resetsAt: endMs,
+                          expired: nowMs >= endMs)
+    }
+
+    /// A unified-billing account's monthly included quota (`/v1/billing`'s
+    /// `config.monthlyLimit`): nil without a config, 0 when absent.
+    static func monthlyQuota(_ doc: [String: Any]) -> Double? {
+        guard let config = doc["config"] as? [String: Any] else { return nil }
+        return amount(config["monthlyLimit"]) ?? 0
+    }
+
+    /// The monthly quota as a window (`used` against `monthlyLimit`, ending at
+    /// `billingPeriodEnd`); nil for a zero or absent quota.
+    static func monthlyWindow(_ doc: [String: Any], nowMs: Double) -> PlanWindow? {
+        guard let config = doc["config"] as? [String: Any],
+              let quota = amount(config["monthlyLimit"]), quota > 0 else { return nil }
+        let used = amount(config["used"]) ?? 0
+        let endMs = Sanitize.dateMs(config["billingPeriodEnd"])
+        guard endMs > 0 else { return nil }
+        return PlanWindow(monthly: true, usedPercent: Sanitize.clamp(used / quota * 100, 0, 100),
+                          periodType: "USAGE_PERIOD_TYPE_MONTHLY",
+                          periodStart: Sanitize.dateMs(config["billingPeriodStart"]), resetsAt: endMs,
+                          expired: nowMs >= endMs)
+    }
+
+    /// The billing snapshot; nil without a period, or without a credits window
+    /// on an account that is not on unified billing.
     static func parseConfig(_ message: [String: Any], nowMs: Double) -> Snapshot? {
         guard let ctx = message["ctx"] as? [String: Any],
               let config = ctx["config"] as? [String: Any],
-              let period = config["currentPeriod"] as? [String: Any] else { return nil }
-        // The server omits creditUsagePercent at the start of a fresh period;
-        // the TUI renders that as 0%, so absent means zero.
-        let used = Sanitize.number(config["creditUsagePercent"]) ?? 0
-        let endMs = Sanitize.dateMs(period["end"])
-        guard endMs > 0 else { return nil }
-        return Snapshot(
-            tier: Sanitize.plain(ctx["subscriptionTier"], max: 60),
-            snapshotAt: max(0, Sanitize.dateMs(message["ts"])),
-            usedPercent: Sanitize.clamp(used, 0, 100),
-            periodType: Sanitize.text(period["type"], max: 60),
-            periodStart: Sanitize.dateMs(period["start"]),
-            resetsAt: endMs,
-            expired: nowMs >= endMs)
+              let period = config["currentPeriod"] as? [String: Any],
+              Sanitize.dateMs(period["end"]) > 0 else { return nil }
+        let window = creditsWindow(config, nowMs: nowMs, unified: true)
+        let unified = isUnified(config)
+        if window == nil && !unified { return nil }
+        return Snapshot(tier: Sanitize.plain(ctx["subscriptionTier"], max: 60), unified: unified,
+                        snapshotAt: max(0, Sanitize.dateMs(message["ts"])), window: window)
     }
 
-    /// The plan pool's length: its own start to its end when the snapshot has
-    /// both, else the period type's (month to the reset, a day, a week).
-    static func periodMs(_ snapshot: Snapshot) -> Double {
-        if snapshot.periodStart > 0, snapshot.resetsAt > snapshot.periodStart {
-            return snapshot.resetsAt - snapshot.periodStart
+    /// A window's length: its own start to its end when it has both, else the
+    /// period type's (month to the reset, a day, a week).
+    static func periodMs(_ window: PlanWindow) -> Double {
+        if window.periodStart > 0, window.resetsAt > window.periodStart {
+            return window.resetsAt - window.periodStart
         }
-        let value = snapshot.periodType.uppercased()
-        if value.contains("MONTH") { return PaceMath.monthMs(endingAt: snapshot.resetsAt) }
+        let value = window.periodType.uppercased()
+        if value.contains("MONTH") { return PaceMath.monthMs(endingAt: window.resetsAt) }
         if value.contains("DAY") { return PaceMath.dayMs }
         return PaceMath.weekMs
+    }
+
+    /// The plan window's row: `monthly` for a monthly window, else `weekly`
+    /// (a daily period keeps that key, with its own label).
+    static func planLimit(_ window: PlanWindow) -> Limit {
+        let period = period(window.periodType)
+        return Limit(key: window.monthly ? "monthly" : "weekly", label: period.detail, short: period.short,
+                     percent: window.usedPercent, resetsAt: window.resetsAt,
+                     stale: window.expired, windowMs: periodMs(window))
     }
 
     /// The panel title and bar label for the plan pool's period.
@@ -173,6 +239,8 @@ public struct GrokCollector: ProviderCollector {
         var readAt: Double
         var expiresAt: Double
         var plan: String
+        /// False when the Bot reading says the plan has no included allowance.
+        var hasIncluded = true
     }
 
     /// The newest small JSON blob carrying percentUsed/nextResetMs. Never touches
@@ -197,7 +265,8 @@ public struct GrokCollector: ProviderCollector {
             guard readAt != 0 else { continue }
             let candidate = BotReading(percent: Sanitize.clamp(pct, 0, 100), resetsAt: reset, readAt: readAt,
                                        expiresAt: Sanitize.number(value["expiresAtMs"]) ?? 0,
-                                       plan: Sanitize.plain(usage["grokPlanLabel"], max: 60))
+                                       plan: Sanitize.plain(usage["grokPlanLabel"], max: 60),
+                                       hasIncluded: (usage["hasNonZeroIncludedLimit"] as? Bool) != false)
             if best == nil || candidate.readAt > best!.readAt { best = candidate }
         }
         return best
@@ -261,10 +330,11 @@ public struct GrokCollector: ProviderCollector {
 
     // MARK: - Collect
 
-    /// `found` is the billing snapshot: the last log line, or the direct answer wrapped as one.
+    /// `found` is the newest billing log line; `direct` the live answer's plan
+    /// windows (nil when the direct read could not be used).
     static func collectSync(_ context: CollectorContext, found: (message: [String: Any]?, error: String),
-                            source: String = "grok-log") -> Provider {
-        var provider = Provider(id: .grok, source: source)
+                            direct: [PlanWindow]? = nil) -> Provider {
+        var provider = Provider(id: .grok, source: "grok-log")
         let nowMs = context.nowMs
         let home = grokHome(context)
 
@@ -274,12 +344,32 @@ public struct GrokCollector: ProviderCollector {
         for root in botHomes(context) {
             if let reading = readBotUsage(root) { bot = reading; break }
         }
+        let usableBot = bot.flatMap { $0.hasIncluded ? $0 : nil }
+        let botFresh = usableBot.map { !botLimit($0, nowMs: nowMs).stale } ?? false
 
-        guard let message = found.message, let snapshot = parseConfig(message, nowMs: nowMs) else {
-            // No CLI snapshot, but Grok Bot has a reading: show only the Bot
+        let snapshot = found.message.flatMap { parseConfig($0, nowMs: nowMs) }
+        var windows: [PlanWindow] = []
+        if let direct {
+            // The billing answers name no plan; the CLI adds `subscriptionTier`
+            // to its log line from elsewhere, so take it from the newest line.
+            windows = direct
+            provider.source = "grok-direct"
+            provider.tier = Sanitize.plain((found.message?["ctx"] as? [String: Any])?["subscriptionTier"], max: 60)
+            provider.readAt = nowMs
+        } else if let snapshot, let window = snapshot.window {
+            windows = [window]
+            provider.tier = snapshot.tier
+            provider.readAt = snapshot.snapshotAt
+        }
+        // A fresh Grok Bot reading is the current allowance; an expired CLI
+        // window from an older entitlement does not stand beside it.
+        if botFresh { windows.removeAll { $0.expired } }
+
+        guard !windows.isEmpty else {
+            // No CLI window, but Grok Bot has a reading: show only the Bot
             // meter (never fabricate a 0% placeholder for the CLI plan pool).
-            if let bot {
-                provider.source = "grok-bot"
+            if let bot = usableBot {
+                provider = Provider(id: .grok, source: "grok-bot")
                 provider.tier = bot.plan
                 provider.readAt = bot.readAt
                 provider.limits.append(botLimit(bot, nowMs: nowMs))
@@ -288,27 +378,29 @@ public struct GrokCollector: ProviderCollector {
             }
             // Grok not installed: nothing to say. Installed but no snapshot yet:
             // say how to create one (the bar skips an unavailable agent anyway).
+            provider = Provider(id: .grok, source: "grok-log")
             if FileManager.default.fileExists(atPath: home.path) {
-                provider.error = found.message == nil
-                    ? Sanitize.plain(found.error, max: 300)
-                    : "the latest billing line has no recognizable config"
-                provider.hint = "Run `grok` once (and open /usage) to create the first usage snapshot."
+                if found.message == nil {
+                    provider.error = Sanitize.plain(found.error, max: 300)
+                    provider.hint = "Run `grok` once (and open /usage) to create the first usage snapshot."
+                } else if snapshot?.unified == true {
+                    provider.error = "Grok's monthly quota is only read live, and that read did not work (expired sign-in or a failed request)"
+                    provider.hint = "Run `grok` once so it renews its own sign-in."
+                } else {
+                    provider.error = "the latest billing line has no recognizable config"
+                    provider.hint = "Run `grok` once (and open /usage) to create the first usage snapshot."
+                }
             }
             return provider
         }
 
-        provider.tier = snapshot.tier
-        provider.readAt = snapshot.snapshotAt
-        let period = period(snapshot.periodType)
-        provider.limits.append(Limit(key: "weekly", label: period.detail, short: period.short,
-                                     percent: snapshot.usedPercent, resetsAt: snapshot.resetsAt,
-                                     stale: snapshot.expired, windowMs: periodMs(snapshot)))
-
-        if let bot {
+        provider.limits = windows.map(planLimit)
+        if let bot = usableBot {
             provider.limits.append(botLimit(bot, nowMs: nowMs))
         }
 
-        let since = snapshot.periodStart > 0 ? snapshot.periodStart : nowMs - 7 * dayMs
+        let starts = windows.map(\.periodStart).filter { $0 > 0 }
+        let since = starts.min() ?? nowMs - 7 * dayMs
         if let local = walkSessionUsage(home.appendingPathComponent("sessions"), sinceMs: since) {
             provider.activity = Activity(period: "week", prompts: Int(min(local.turns, 1e9).rounded()),
                                          tokens: Int(min(local.tokens, Double(Int.max / 2)).rounded()))
