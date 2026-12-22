@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.3 — 2026-12-22
 
 - **Grok's unified billing.** A unified-billing Grok account counts usage
   against a monthly included quota, which the app now reads from Grok's billing
