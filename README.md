@@ -333,6 +333,13 @@ fresh Grok Bot reading replaces a CLI window whose period has already ended, so
 an account with just the Bot allowance shows one bar, not an old weekly window
 beside it. A Bot reading without an included allowance shows no meter.
 
+On unified billing, Grok Bot and the Grok CLI draw on the same allowance. When
+the account is on unified billing (Grok's billing answer says so, or the Bot's
+reading names a unified plan) and the Bot's reading resets together with a
+current plan window, they are one bar: the plan's window, with whichever figure
+is fresher (a live answer from Grok's service always wins). A Bot allowance with
+its own reset keeps its own bar.
+
 Open Grok Bot to refresh that cache. A reading past its expiry or its reset is
 shown as *stale* with an em dash.
 

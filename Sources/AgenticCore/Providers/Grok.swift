@@ -17,6 +17,10 @@ import Foundation
 /// keeps its 0% credits window. A fresh Grok Bot reading drops an expired CLI
 /// window instead of showing it beside the Bot meter.
 ///
+/// On unified billing the CLI and Grok Bot draw on one allowance: when the Bot
+/// reading resets with a current plan window (within `sameResetMs`), the two
+/// are one bar, with the fresher figure (a live direct answer always wins).
+///
 /// Local session ledgers (`sessions/<workspace>/<session>/usage.json`) give
 /// per-turn token counts for this period's activity. Only numbers are read;
 /// prompts and responses are never opened (`auth.json` only by the direct path).
@@ -31,6 +35,8 @@ public struct GrokCollector: ProviderCollector {
     static let maxLogScan = 32 * 1024 * 1024
     static let chunk = 256 * 1024
     static let billingMarker = "billing: fetched credits config"
+    /// A Bot reading and a plan window that reset this close together are one allowance.
+    static let sameResetMs: Double = 3_600_000
 
     public func collect(_ context: CollectorContext) async -> Provider {
         let logURL = Self.grokHome(context).appendingPathComponent("logs/unified.jsonl")
@@ -241,6 +247,8 @@ public struct GrokCollector: ProviderCollector {
         var plan: String
         /// False when the Bot reading says the plan has no included allowance.
         var hasIncluded = true
+        /// The unified plan's name; non-empty when the Bot shares the account's unified allowance.
+        var unifiedPlan = ""
     }
 
     /// The newest small JSON blob carrying percentUsed/nextResetMs. Never touches
@@ -266,7 +274,8 @@ public struct GrokCollector: ProviderCollector {
             let candidate = BotReading(percent: Sanitize.clamp(pct, 0, 100), resetsAt: reset, readAt: readAt,
                                        expiresAt: Sanitize.number(value["expiresAtMs"]) ?? 0,
                                        plan: Sanitize.plain(usage["grokPlanLabel"], max: 60),
-                                       hasIncluded: (usage["hasNonZeroIncludedLimit"] as? Bool) != false)
+                                       hasIncluded: (usage["hasNonZeroIncludedLimit"] as? Bool) != false,
+                                       unifiedPlan: Sanitize.plain(usage["unifiedPlanName"], max: 60))
             if best == nil || candidate.readAt > best!.readAt { best = candidate }
         }
         return best
@@ -333,7 +342,7 @@ public struct GrokCollector: ProviderCollector {
     /// `found` is the newest billing log line; `direct` the live answer's plan
     /// windows (nil when the direct read could not be used).
     static func collectSync(_ context: CollectorContext, found: (message: [String: Any]?, error: String),
-                            direct: [PlanWindow]? = nil) -> Provider {
+                            direct: DirectRead? = nil) -> Provider {
         var provider = Provider(id: .grok, source: "grok-log")
         let nowMs = context.nowMs
         let home = grokHome(context)
@@ -352,7 +361,7 @@ public struct GrokCollector: ProviderCollector {
         if let direct {
             // The billing answers name no plan; the CLI adds `subscriptionTier`
             // to its log line from elsewhere, so take it from the newest line.
-            windows = direct
+            windows = direct.windows
             provider.source = "grok-direct"
             provider.tier = Sanitize.plain((found.message?["ctx"] as? [String: Any])?["subscriptionTier"], max: 60)
             provider.readAt = nowMs
@@ -396,7 +405,18 @@ public struct GrokCollector: ProviderCollector {
 
         provider.limits = windows.map(planLimit)
         if let bot = usableBot {
-            provider.limits.append(botLimit(bot, nowMs: nowMs))
+            let botRow = botLimit(bot, nowMs: nowMs)
+            let unified = (direct?.unified ?? snapshot?.unified ?? false) || !bot.unifiedPlan.isEmpty
+            if unified, !botRow.stale, botRow.resetsAt > 0,
+               let i = windows.firstIndex(where: { !$0.expired && abs($0.resetsAt - botRow.resetsAt) <= sameResetMs }) {
+                // One allowance, one bar: the live answer, else the newer reading.
+                if direct == nil && bot.readAt > provider.readAt {
+                    provider.limits[i].percent = botRow.percent
+                    provider.limits[i].readAt = bot.readAt
+                }
+            } else {
+                provider.limits.append(botRow)
+            }
         }
 
         let starts = windows.map(\.periodStart).filter { $0 > 0 }

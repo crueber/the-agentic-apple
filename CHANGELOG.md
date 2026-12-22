@@ -11,6 +11,11 @@
 - A fresh Grok Bot reading replaces a Grok CLI window whose period has already
   ended, instead of showing a stale *Weekly limit* beside it. A Grok Bot
   reading without an included allowance no longer shows a meter.
+- **One Grok bar on unified billing.** Grok Bot and the Grok CLI share one
+  allowance on unified billing, so the panel no longer shows the same usage
+  twice (*Weekly limit* and *Grok Bot weekly*). The two merge into the plan's
+  window, using the fresher figure; a Bot allowance with its own reset keeps
+  its own bar.
 
 ## 1.4.2 — 2026-12-14
 

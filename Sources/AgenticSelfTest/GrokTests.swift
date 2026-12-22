@@ -496,6 +496,65 @@ extension GrokTests {
             t.equal(q.limits.map(\.key), ["weekly", "bot"], "both stale: both kept")
         }
 
+        // Unified billing: the CLI window and Grok Bot share one allowance → one bar.
+        do {
+            func bot(_ h: URL, percent: Double = 42, unifiedPlan: String = "") {
+                let dir = h.appendingPathComponent(appSupportBot)
+                try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+                let name = unifiedPlan.isEmpty ? "" : #","unifiedPlanName":"\#(unifiedPlan)""#
+                try? #"{"value":{"expiresAtMs":1795132800000,"reading":{"readAtMs":1794902400000,"usage":{"percentUsed":\#(percent),"nextResetMs":1795132800000,"grokPlanLabel":"SuperGrok","hasNonZeroIncludedLimit":true\#(name)}}}}"#
+                    .write(to: dir.appendingPathComponent("u.blob"), atomically: true, encoding: .utf8)
+            }
+            // Same reset as the Bot reading (2026-11-20T00:00Z).
+            func line(ts: String, unified: Bool) -> String {
+                billingLine(ts: ts, used: #""creditUsagePercent":20,"isUnifiedBillingUser":\#(unified),"#,
+                            start: "2026-11-13T00:00:00.000Z", end: "2026-11-20T00:00:00.000Z")
+            }
+
+            // The Bot reading (08:00) is newer than the log line (07:00): its figure.
+            let a = Fixtures.tempHome("grok-unified-one-bot-newer")
+            bot(a); writeLog(a, line(ts: "2026-11-17T07:00:00Z", unified: true) + "\n")
+            let pa = await c.collect(context(a))
+            t.equal(pa.limits.map(\.key), ["weekly"], "one bar for one allowance")
+            t.equal(pa.limits.first?.label, "Weekly limit")
+            t.near(pa.limits.first?.percent ?? -1, 42, 1e-9, "the newer Bot figure")
+            t.near(pa.limits.first?.readAt ?? 0, 1_794_902_400_000, 0.5, "read at the Bot's time")
+
+            // The log line (10:00) is newer: its figure.
+            let b = Fixtures.tempHome("grok-unified-one-log-newer")
+            bot(b); writeLog(b, line(ts: "2026-11-17T10:00:00Z", unified: true) + "\n")
+            let pb = await c.collect(context(b))
+            t.equal(pb.limits.map(\.key), ["weekly"])
+            t.near(pb.limits.first?.percent ?? -1, 20, 1e-9, "the newer log figure")
+
+            // A live answer always wins.
+            let d = home("grok-unified-one-direct")
+            bot(d)
+            let live = #"{"config":{"creditUsagePercent":93,"isUnifiedBillingUser":true,"currentPeriod":{"type":"USAGE_PERIOD_TYPE_WEEKLY","start":"2026-11-13T00:00:00Z","end":"2026-11-20T00:00:00Z"}}}"#
+            let pd = await c.collect(context(d, http: routedHTTP(Requests(), [
+                creditsURL: (200, live), monthlyURL: (200, monthlyDoc(quota: 0, used: 0))])))
+            t.equal(pd.source, "grok-direct")
+            t.equal(pd.limits.map(\.key), ["weekly"], "live: one bar")
+            t.near(pd.limits.first?.percent ?? -1, 93, 1e-9, "the live figure")
+
+            // Not unified (a separate Bot allowance): both bars, even with the same reset.
+            let e = Fixtures.tempHome("grok-separate-same-reset")
+            bot(e); writeLog(e, line(ts: "2026-11-17T07:00:00Z", unified: false) + "\n")
+            let pe = await c.collect(context(e))
+            t.equal(pe.limits.map(\.key), ["weekly", "bot"], "separate allowances stay separate")
+
+            // The Bot reading itself says unified: one bar.
+            let f = Fixtures.tempHome("grok-unified-from-bot")
+            bot(f, unifiedPlan: "SuperGrok"); writeLog(f, line(ts: "2026-11-17T07:00:00Z", unified: false) + "\n")
+            let pf = await c.collect(context(f))
+            t.equal(pf.limits.map(\.key), ["weekly"], "the Bot's unifiedPlanName is enough")
+
+            // Unified, but resets that differ (the fixture: Nov 20 vs Nov 23): two windows.
+            let g = fullHome("grok-unified-different-reset")
+            let pg = await c.collect(context(g))
+            t.equal(pg.limits.map(\.key), ["weekly", "bot"], "different resets are different allowances")
+        }
+
         // A Bot reading without an included allowance is not a meter.
         do {
             let h = Fixtures.tempHome("grok-bot-no-included")

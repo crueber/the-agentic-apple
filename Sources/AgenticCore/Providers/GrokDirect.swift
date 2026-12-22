@@ -30,6 +30,12 @@ extension GrokCollector {
     static let userAgent = "the-agentic-apple/1.0"
     static let expiryMarginMs: Double = 60_000
 
+    /// The live answer: its plan windows, and whether the account is on unified billing.
+    struct DirectRead {
+        var windows: [PlanWindow]
+        var unified: Bool
+    }
+
     struct DirectCredential {
         var key: String
         var userId: String
@@ -49,7 +55,7 @@ extension GrokCollector {
     }
 
     /// The live plan windows, or nil to fall back to the log line.
-    static func fetchDirect(_ context: CollectorContext, clientVersion: String) async -> [PlanWindow]? {
+    static func fetchDirect(_ context: CollectorContext, clientVersion: String) async -> DirectRead? {
         guard let cred = await Blocking.run({ directCredential(context) }) else { return nil }
         var headers = ["Authorization": "Bearer \(cred.key)",
                        "X-XAI-Token-Auth": "xai-grok-cli",
@@ -76,7 +82,7 @@ extension GrokCollector {
                let monthly = monthlyWindow(doc, nowMs: nowMs) {
                 windows.append(monthly)
             }
-            return windows
+            return DirectRead(windows: windows, unified: snapshot.unified)
         }
         // Unified billing without a credits window: the monthly quota is the
         // only bar, unless there is no quota yet (then the credits period at 0%).
@@ -84,9 +90,9 @@ extension GrokCollector {
         if quota <= 0 {
             guard let config = json["config"] as? [String: Any],
                   let fallback = creditsWindow(config, nowMs: nowMs, unified: false) else { return nil }
-            return [fallback]
+            return DirectRead(windows: [fallback], unified: true)
         }
-        return monthlyWindow(doc, nowMs: nowMs).map { [$0] }
+        return monthlyWindow(doc, nowMs: nowMs).map { DirectRead(windows: [$0], unified: true) }
     }
 
     /// A version or id fit for a header: short, `[A-Za-z0-9._+-]` only.
