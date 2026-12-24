@@ -14,8 +14,8 @@ import Foundation
 /// shows its **Weekly limit**; a unified-billing account with no credits window
 /// shows its **Monthly limit** (`/v1/billing`'s `monthlyLimit` against `used`);
 /// an account with both shows both. A unified account with no monthly quota yet
-/// keeps its 0% credits window. A fresh Grok Bot reading drops an expired CLI
-/// window instead of showing it beside the Bot meter.
+/// keeps its 0% credits window. A Grok Bot reading supersedes an expired CLI
+/// window (`botSupersedes`) instead of showing it beside the Bot meter.
 ///
 /// On unified billing the CLI and Grok Bot draw on one allowance: when the Bot
 /// reading resets with a current plan window (within `sameResetMs`), the two
@@ -26,7 +26,10 @@ import Foundation
 /// prompts and responses are never opened (`auth.json` only by the direct path).
 ///
 /// Grok Bot keeps a separate weekly allowance; its desktop app caches the
-/// reading as small JSON `*.blob` files under its persistence directory.
+/// reading under its persistence directory: older builds as small JSON
+/// `<key>.blob` files, Grok Bot 1.15+ as digest-framed `<digest>.kblob` files
+/// (a JSON key line, then the same JSON value), of which only the
+/// `sand.….weekly-usage.cache` entry is read.
 public struct GrokCollector: ProviderCollector {
     public init() {}
     public var id: ProviderID { .grok }
@@ -251,18 +254,47 @@ public struct GrokCollector: ProviderCollector {
         var unifiedPlan = ""
     }
 
-    /// The newest small JSON blob carrying percentUsed/nextResetMs. Never touches
-    /// the browser session or any token.
+    /// The longest `.kblob` key line read before giving up on a file.
+    static let maxKeyLine = 1024
+
+    /// Whether a `.kblob` key line names the weekly-usage cache (`sand.….weekly-usage.cache`).
+    static func isWeeklyUsageKey(_ line: Data) -> Bool {
+        guard let key = (try? JSONSerialization.jsonObject(with: line, options: .fragmentsAllowed)) as? String
+        else { return false }
+        return key.hasPrefix("sand.") && key.hasSuffix(".weekly-usage.cache")
+    }
+
+    /// The document of one persistence file (≤ 64 KB): a `.blob` is the JSON
+    /// value itself; a `.kblob` is a JSON key line, a newline, then the value.
+    /// Only the key line of a `.kblob` is read until it names the weekly-usage
+    /// cache, so other entries (transcripts) are never loaded.
+    static func botDocument(_ file: URL, name: String) -> [String: Any]? {
+        guard name.hasSuffix(".kblob") else {
+            guard let data = try? Data(contentsOf: file), data.count <= 65_536 else { return nil }
+            return Sanitize.jsonObject(data)
+        }
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        guard let head = try? handle.read(upToCount: maxKeyLine), let nl = head.firstIndex(of: 0x0A),
+              isWeeklyUsageKey(head[head.startIndex..<nl]) else { return nil }
+        guard (try? handle.seek(toOffset: UInt64(nl - head.startIndex + 1))) != nil,
+              let rest = try? handle.read(upToCount: 65_536) else { return nil }
+        return Sanitize.jsonObject(rest)
+    }
+
+    /// The newest small cache entry (`*.blob` or `*.kblob`) carrying
+    /// percentUsed/nextResetMs. Never touches transcripts, the browser session
+    /// or any token.
     static func readBotUsage(_ root: URL) -> BotReading? {
         let fm = FileManager.default
         guard let names = try? fm.contentsOfDirectory(atPath: root.path) else { return nil }
         var best: BotReading?
-        for name in names where name.hasSuffix(".blob") {
+        for name in names where name.hasSuffix(".blob") || name.hasSuffix(".kblob") {
             let file = root.appendingPathComponent(name)
             guard let attrs = try? fm.attributesOfItem(atPath: file.path),
                   (attrs[.type] as? FileAttributeType) == .typeRegular,
                   let size = attrs[.size] as? NSNumber, size.intValue <= 65_536,
-                  let doc = Sanitize.readJSONFile(file, maxBytes: 65_536),
+                  let doc = botDocument(file, name: name),
                   let value = doc["value"] as? [String: Any],
                   let reading = value["reading"] as? [String: Any],
                   let usage = reading["usage"] as? [String: Any],
@@ -354,7 +386,6 @@ public struct GrokCollector: ProviderCollector {
             if let reading = readBotUsage(root) { bot = reading; break }
         }
         let usableBot = bot.flatMap { $0.hasIncluded ? $0 : nil }
-        let botFresh = usableBot.map { !botLimit($0, nowMs: nowMs).stale } ?? false
 
         let snapshot = found.message.flatMap { parseConfig($0, nowMs: nowMs) }
         var windows: [PlanWindow] = []
@@ -370,9 +401,13 @@ public struct GrokCollector: ProviderCollector {
             provider.tier = snapshot.tier
             provider.readAt = snapshot.snapshotAt
         }
-        // A fresh Grok Bot reading is the current allowance; an expired CLI
-        // window from an older entitlement does not stand beside it.
-        if botFresh { windows.removeAll { $0.expired } }
+        // A Grok Bot reading is the current allowance; an expired CLI window
+        // from an older entitlement does not stand beside it. An active CLI
+        // window always does.
+        if let bot = usableBot {
+            let cliAt = direct == nil ? (snapshot?.snapshotAt ?? 0) : 0
+            windows.removeAll { $0.expired && botSupersedes(bot, resetsAt: $0.resetsAt, recordedAt: cliAt, nowMs: nowMs) }
+        }
 
         guard !windows.isEmpty else {
             // No CLI window, but Grok Bot has a reading: show only the Bot
@@ -407,7 +442,9 @@ public struct GrokCollector: ProviderCollector {
         if let bot = usableBot {
             let botRow = botLimit(bot, nowMs: nowMs)
             let unified = (direct?.unified ?? snapshot?.unified ?? false) || !bot.unifiedPlan.isEmpty
-            if unified, !botRow.stale, botRow.resetsAt > 0,
+            // The Bot's week still running is enough: its cache TTL lapsing
+            // does not make it a second allowance.
+            if unified, botRow.resetsAt > nowMs,
                let i = windows.firstIndex(where: { !$0.expired && abs($0.resetsAt - botRow.resetsAt) <= sameResetMs }) {
                 // One allowance, one bar: the live answer, else the newer reading.
                 if direct == nil && bot.readAt > provider.readAt {
@@ -430,6 +467,16 @@ public struct GrokCollector: ProviderCollector {
     }
 
     /// The Grok Bot weekly window; stale once past the cache's expiry or its reset.
+    /// Whether a Bot reading supersedes an expired CLI window that reset at
+    /// `resetsAt` and was recorded at `recordedAt` (the log line's time; 0 for
+    /// a live read): while the Bot's own week is still running (even past its
+    /// 24 h cache TTL), or when the Bot reading is the newer of the two.
+    static func botSupersedes(_ bot: BotReading, resetsAt: Double, recordedAt: Double, nowMs: Double) -> Bool {
+        let botReset = Sanitize.dateMs(bot.resetsAt)
+        if botReset > nowMs { return true }
+        return max(bot.readAt, botReset) > max(resetsAt, recordedAt)
+    }
+
     static func botLimit(_ bot: BotReading, nowMs: Double) -> Limit {
         let expired = bot.expiresAt > 0 && nowMs > bot.expiresAt
         let elapsed = bot.resetsAt > 0 && nowMs >= bot.resetsAt

@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Grok Bot 1.15's cache format.** Current Grok Bot builds save their usage
+  reading as a digest-framed `*.kblob` file (a JSON key line, then the value)
+  instead of a plain `*.blob`. The app now reads both, accepting only the
+  weekly-usage entry; before, a current Grok Bot was invisible and an old CLI
+  weekly window stayed on as stale.
+- A Grok Bot reading now replaces an ended Grok CLI window even after the Bot's
+  24-hour cache has expired, as long as the Bot's week is still running or its
+  reading is the newer one, instead of bringing the old window back beside it.
+- On Grok unified billing, a Grok Bot reading whose cache has expired but whose
+  week is still running stays merged into the plan's bar, instead of coming
+  back as a second bar.
+
 ## 1.4.3 — 2026-12-22
 
 - **Grok's unified billing.** A unified-billing Grok account counts usage

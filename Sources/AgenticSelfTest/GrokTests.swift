@@ -490,10 +490,95 @@ extension GrokTests {
             t.equal(p.limits.map(\.key), ["bot"], "only the current Grok Bot bar")
             t.equal(p.error, "")
 
-            // A Bot reading that is itself stale does not drop the CLI window.
+            // Past the Bot's own reset, its reading is still newer than the dead CLI window.
             let later = Date(timeIntervalSince1970: 1_795_132_800 + 3600)
             let q = await c.collect(context(h, now: later))
-            t.equal(q.limits.map(\.key), ["weekly", "bot"], "both stale: both kept")
+            t.equal(q.limits.map(\.key), ["bot"], "a newer elapsed Bot reading still supersedes")
+            t.equal(q.limits.first?.stale, true)
+        }
+
+        // Grok Bot's cache TTL has lapsed but its week is still running.
+        do {
+            func ttlBot(_ h: URL) {
+                let dir = h.appendingPathComponent(appSupportBot)
+                try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+                // Expired 4 h ago, read 28 h ago, resets 2026-11-20.
+                try? #"{"value":{"expiresAtMs":1794902400000,"reading":{"readAtMs":1794816000000,"usage":{"percentUsed":84,"nextResetMs":1795132800000,"grokPlanLabel":"Grok Bot Plan"}}}}"#
+                    .write(to: dir.appendingPathComponent("u.blob"), atomically: true, encoding: .utf8)
+            }
+            // An expired CLI window still gives way: one Bot bar, marked stale.
+            let a = Fixtures.tempHome("grok-ttl-bot-expired-cli")
+            ttlBot(a)
+            writeLog(a, billingLine(ts: "2026-10-18T10:00:00Z", start: "2026-11-05T00:00:00Z", end: "2026-11-12T00:00:00Z") + "\n")
+            let pa = await c.collect(context(a))
+            t.equal(pa.source, "grok-bot")
+            t.equal(pa.tier, "Grok Bot Plan")
+            t.equal(pa.limits.map(\.key), ["bot"], "TTL-expired Bot still supersedes an expired CLI window")
+            t.equal(pa.limits.first?.stale, true, "the Bot reading itself stays stale")
+
+            // An active CLI window stands beside it.
+            let b = Fixtures.tempHome("grok-ttl-bot-active-cli")
+            ttlBot(b)
+            writeLog(b, billingLine(ts: "2026-11-17T11:00:00Z") + "\n")
+            let pb = await c.collect(context(b))
+            t.equal(pb.source, "grok-log")
+            t.equal(pb.limits.map(\.key), ["weekly", "bot"], "an active CLI window stays beside the Bot bar")
+        }
+
+        // Unified billing: a Bot reading past its cache TTL, week still running, is still the same allowance.
+        do {
+            let h = Fixtures.tempHome("grok-unified-ttl-bot")
+            let dir = h.appendingPathComponent(appSupportBot)
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            try? #"{"value":{"expiresAtMs":1794902400000,"reading":{"readAtMs":1794816000000,"usage":{"percentUsed":50,"nextResetMs":1795132800000,"unifiedPlanName":"SuperGrok"}}}}"#
+                .write(to: dir.appendingPathComponent("u.blob"), atomically: true, encoding: .utf8)
+            writeLog(h, billingLine(ts: "2026-11-17T07:00:00Z", used: #""creditUsagePercent":20,"isUnifiedBillingUser":true,"#,
+                                    start: "2026-11-13T00:00:00.000Z", end: "2026-11-20T00:00:00.000Z") + "\n")
+            let p = await c.collect(context(h))
+            t.equal(p.limits.map(\.key), ["weekly"], "TTL-lapsed Bot on unified billing: still one bar")
+            t.near(p.limits.first?.percent ?? -1, 20, 1e-9, "the newer CLI reading's figure")
+        }
+
+        // An elapsed Bot reading older than the expired CLI window does not supersede it.
+        do {
+            let h = Fixtures.tempHome("grok-old-bot-newer-cli")
+            let dir = h.appendingPathComponent(appSupportBot)
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            // Read 2026-11-01, reset 2026-11-08; the CLI window ended 2026-11-12.
+            try? #"{"value":{"expiresAtMs":1794614400000,"reading":{"readAtMs":1793577600000,"usage":{"percentUsed":30,"nextResetMs":1794096000000}}}}"#
+                .write(to: dir.appendingPathComponent("u.blob"), atomically: true, encoding: .utf8)
+            writeLog(h, billingLine(ts: "2026-11-11T10:00:00Z", start: "2026-11-05T00:00:00Z", end: "2026-11-12T00:00:00Z") + "\n")
+            let p = await c.collect(context(h))
+            t.equal(p.limits.map(\.key), ["weekly", "bot"], "neither is current and the CLI is newer: both kept")
+        }
+
+        // Grok Bot 1.15+: digest-framed .kblob files, only the weekly-usage cache key counts.
+        do {
+            let h = Fixtures.tempHome("grok-bot-kblob")
+            let dir = h.appendingPathComponent(appSupportBot)
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            func kblob(_ name: String, key: String, _ value: String) {
+                try? ("\"\(key)\"\n" + value).write(to: dir.appendingPathComponent(name), atomically: true, encoding: .utf8)
+            }
+            kblob("weekly.kblob", key: "sand.client.slice.account.demo%7Cuser_1.weekly-usage.cache",
+                  #"{"schemaVersion":3,"value":{"kind":"present","expiresAtMs":1795132800000,"reading":{"readAtMs":1794916795000,"usage":{"percentUsed":7,"nextResetMs":1795132800000,"grokPlanLabel":"Grok Bot Plan"}}}}"#)
+            // Usage-shaped, newer, but another slice: ignored.
+            kblob("other.kblob", key: "sand.client.slice.account.demo%7Cuser_1.transcript.replicas.abc",
+                  #"{"schemaVersion":3,"value":{"reading":{"readAtMs":1794916800000,"usage":{"percentUsed":99,"nextResetMs":1795132800000,"grokPlanLabel":"Wrong"}}}}"#)
+            // A key line that is not JSON: ignored.
+            try? "not json\n{\"value\":{}}".write(to: dir.appendingPathComponent("broken.kblob"), atomically: true, encoding: .utf8)
+            let p = await c.collect(context(h))
+            t.equal(p.source, "grok-bot")
+            t.equal(p.tier, "Grok Bot Plan")
+            t.equal(p.limits.map(\.key), ["bot"])
+            t.near(p.limits.first?.percent ?? -1, 7, 1e-9, "the weekly-usage cache value")
+            t.equal(p.limits.first?.stale, false)
+            t.equal(p.limits.first?.readAt, 1_794_916_795_000)
+
+            // It supersedes an expired CLI window like a .blob reading.
+            writeLog(h, billingLine(ts: "2026-10-18T10:00:00Z", start: "2026-11-05T00:00:00Z", end: "2026-11-12T00:00:00Z") + "\n")
+            let q = await c.collect(context(h))
+            t.equal(q.limits.map(\.key), ["bot"], "a .kblob reading also supersedes the expired CLI window")
         }
 
         // Unified billing: the CLI window and Grok Bot share one allowance → one bar.

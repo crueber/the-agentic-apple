@@ -318,9 +318,11 @@ numeric per-turn ledgers under `~/.grok/sessions/<workspace>/<session>/usage.jso
 for the current period. Prompts and responses are never opened. The Grok home is the **Grok home** setting, else `$GROK_HOME`, else
 `~/.grok`.
 
-**Grok Bot** has a separate weekly allowance. Its desktop app caches the reading
-as small JSON `*.blob` files; the app reads the newest one (≤ 64 KB) for
-`percentUsed` and `nextResetMs`. Directories tried, in order: the **Grok Bot
+**Grok Bot** has a separate weekly allowance. Its desktop app caches the reading:
+older builds as small JSON `<key>.blob` files, Grok Bot 1.15 and later as
+`<digest>.kblob` files whose first line is the JSON key and the rest the same
+JSON value (only the `…weekly-usage.cache` entry counts). The app reads the
+newest one (≤ 64 KB) for `percentUsed` and `nextResetMs`. Directories tried, in order: the **Grok Bot
 cache** setting, else `$GROK_BOT_HOME`, else
 
 1. `~/Library/Application Support/Grok Bot/sand-client-persistence`
@@ -329,9 +331,10 @@ cache** setting, else `$GROK_BOT_HOME`, else
 Grok Bot on its own is enough: without the Grok CLI, Grok still appears with
 **Grok Bot weekly** and the plan label taken from the Bot's reading. Once the
 Grok CLI writes a billing snapshot, the plan's window appears beside it. A
-fresh Grok Bot reading replaces a CLI window whose period has already ended, so
-an account with just the Bot allowance shows one bar, not an old weekly window
-beside it. A Bot reading without an included allowance shows no meter.
+Grok Bot reading replaces a CLI window whose period has already ended while
+the Bot's own week is still running (even once its cached reading has expired),
+or when the Bot reading is newer than that window. So an account with just the
+Bot allowance shows one bar, not an old weekly window beside it. A Bot reading without an included allowance shows no meter.
 
 On unified billing, Grok Bot and the Grok CLI draw on the same allowance. When
 the account is on unified billing (Grok's billing answer says so, or the Bot's
