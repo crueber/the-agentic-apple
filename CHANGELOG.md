@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.4 — 2026-12-25
 
 - **Grok Bot 1.15's cache format.** Current Grok Bot builds save their usage
   reading as a digest-framed `*.kblob` file (a JSON key line, then the value)
